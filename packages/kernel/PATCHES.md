@@ -332,6 +332,13 @@ no equivalent submission was found, or a permanent URL to the upstream submissio
 - `patches/0030-leds-Add-driver-for-HEROIC-HTR3212.patch`
   source: https://github.com/ROCKNIX/distribution/blob/bcf3b5bc574990b96543484575b06f912153a715/projects/ROCKNIX/devices/SM8750/patches/linux/0030-leds-Add-driver-for-HEROIC-HTR3212.patch
   upstream: unknown
+- `patches/0030a-leds-htr3212-retain-pattern-in-suspend.patch`
+  source: armada
+  upstream: local
+  notes: Adds a keep_alive attribute so the HTR3212 keeps its PWM pattern and its vdd enable through system suspend (charge indicator while asleep).
+- `dts/qcs8550-retroidpocket-rp6-leds.dts.patch`
+  source: armada
+  notes: RP6 stick LED groups list their channels in the controller's multi_index order (blue, green, red), and both HTR3212 controllers are always-on so the LED core does not blank them on suspend.
 - `patches/0061_leds-aw200xx-vdd-supply.patch`
   source: https://github.com/ROCKNIX/distribution/blob/807c74fc46c124891d8aa9b57a68533d38e9a6b2/projects/ROCKNIX/devices/SM8250/patches/linux/0061_leds-aw200xx-vdd-supply.patch
   upstream: unknown

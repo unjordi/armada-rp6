@@ -118,6 +118,7 @@
 
 # ============== LED / RGB ==============
 0030-leds-Add-driver-for-HEROIC-HTR3212.patch
+0030a-leds-htr3212-retain-pattern-in-suspend.patch
 0061_leds-aw200xx-vdd-supply.patch
 
 # ============== PWM ==============

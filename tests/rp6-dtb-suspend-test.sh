@@ -73,6 +73,13 @@ check("RP6 vdd_fan_5v0 has no regulator-state-mem (rail stays on in deep)",
 check("Odin 2 vdd_fan_5v0 keeps regulator-state-mem (fleet unchanged)",
       "regulator-state-mem" in subnodes(odin2, node(odin2, "vdd_fan_5v0")))
 
+# Stick LEDs: without always-on the LED core blanks both HTR3212 controllers
+# on suspend entry and the charge indicator goes dark.
+for label in ("htr3212l", "htr3212r"):
+    path = node(rp6, label)
+    check(f"RP6 {label} is always-on",
+          fdt(["-t", "x"], rp6, path, "always-on").returncode == 0)
+
 sys.exit(1 if fail else 0)
 PY
 echo "rp6-dtb-suspend-test: OK"

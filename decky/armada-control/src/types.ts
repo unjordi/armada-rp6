@@ -151,6 +151,15 @@ export interface RgbConfig {
   brightness: number;
   color: string;
   saturation: number;
+  effect?: string;
+  speed?: number;
+  /** LED-vs-screen factor in percent; absent uses the device profile's. */
+  syncScale?: number | null;
+}
+
+export interface RgbChargeIndicator {
+  enabled: boolean;
+  brightness: number;
 }
 
 export interface GameRef {

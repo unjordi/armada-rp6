@@ -1,12 +1,25 @@
 [Unit]
-Description=Restore Armada RGB lighting
-ConditionPathExists=/etc/armada/rgb.json
+Description=Armada RGB lighting daemon
 After=armada-device-quirks.service
 Before=display-manager.service
 
 [Service]
-Type=oneshot
-ExecStart=/usr/libexec/armada/armada-rgb-env apply
+Type=simple
+ExecCondition=/usr/bin/armada-rgb supported
+# armada-rgb-env exports the device keys (ARMADA_PRIMARY_BACKLIGHT for linked brightness).
+ExecStart=/usr/libexec/armada/armada-rgb-env run
+Restart=on-failure
+RestartSec=2
+# screen_sync captures with `gamescopectl screenshot`, which needs the armada
+# user's Wayland session; the daemon runs it through `runuser -u <user> --`
+# with this user and session env.
+Environment=ARMADA_RGB_SCREEN_SYNC_USER=armada
+Environment=ARMADA_RGB_GAMESCOPE_XDG_RUNTIME_DIR=/run/user/1000
+Environment=ARMADA_RGB_GAMESCOPE_WAYLAND_DISPLAY=gamescope-0
+# The capture writes screen-sync.nv12.bin as armada and the daemon (root)
+# reads it back, so the runtime dir must be writable by both (tmpfs).
+RuntimeDirectory=armada-rgb
+RuntimeDirectoryMode=0777
 
 [Install]
 WantedBy=multi-user.target
