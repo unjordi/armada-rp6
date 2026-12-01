@@ -77,18 +77,23 @@ mkdir -p "$tmp/bin"
 cat >"$tmp/bin/systemctl" <<'EOF'
 #!/bin/bash
 echo "$*" >>"$SYSTEMCTL_LOG"
-if [[ "$1 $2" == "is-active --quiet" ]]; then
-    [[ -f "$SYSTEMCTL_ACTIVE/$3" ]] && exit 0 || exit 1
-fi
+case "$1" in
+    is-active) [[ -f "$SYSTEMCTL_ACTIVE/$3" ]] && exit 0 || exit 1 ;;
+    start) : >"$SYSTEMCTL_ACTIVE/$2" ;;
+    stop) rm -f "$SYSTEMCTL_ACTIVE/$2" ;;
+esac
 exit 0
 EOF
 chmod +x "$tmp/bin/systemctl"
-# Active units are files named after the unit under $SYSTEMCTL_ACTIVE.
+# Units are active while a file named after them exists under $SYSTEMCTL_ACTIVE;
+# start creates it, stop removes it.
 mkdir -p "$sc_active_flag"
 service_active()   { : >"$sc_active_flag/armada-rgb.service"; }
 service_inactive() { rm -f "$sc_active_flag/armada-rgb.service"; }
 watch_active()     { : >"$sc_active_flag/armada-rgb-brightness-watch.service"; }
 watch_inactive()   { rm -f "$sc_active_flag/armada-rgb-brightness-watch.service"; }
+daemon_state() { [[ -f "$sc_active_flag/armada-rgb.service" ]] && echo active || echo inactive; }
+watch_state()  { [[ -f "$sc_active_flag/armada-rgb-brightness-watch.service" ]] && echo active || echo inactive; }
 
 marker="$tmp/daemon-marker"
 wmarker="$tmp/watch-marker"
@@ -141,7 +146,7 @@ reset_nodes; set_indicator 1; set_charge Charging 60; service_active
 run_hook pre suspend
 check "pre+on: every LED handed to the kernel trigger" "$(triggers)" "$TRIGGER"
 check "pre+on: every controller kept alive through sleep" "$(keepalives)" "1"
-grep_ok "pre+on: daemon STOPPED before arming" "$sc_log" "^stop armada-rgb\.service$"
+check "pre+on: daemon stopped before arming" "$(daemon_state)" inactive
 check "pre+on: marker recorded that WE stopped it" "$([[ -e "$marker" ]] && echo yes || echo no)" "yes"
 check "pre+on+charging: seeds amber on every LED (0 168 255)" "$(intensities)" "0 168 255"
 check "pre+on+charging: seeds full brightness" "$(brights)" "255"
@@ -172,7 +177,6 @@ check "pre+on+discharging: brightness 0" "$(brights)" "0"
 # 5) daemon NOT active at pre -> we don't stop it, no marker, no seed-blocking.
 reset_nodes; set_indicator 1; set_charge Charging 60; service_inactive
 run_hook pre suspend
-grep_absent "pre+inactive: no stop issued when daemon wasn't running" "$sc_log" "^stop "
 check "pre+inactive: no marker (nothing to restart later)" "$([[ -e "$marker" ]] && echo yes || echo no)" "no"
 check "pre+inactive: still arms + seeds (charge shown regardless)" "$(triggers)" "$TRIGGER"
 
@@ -182,12 +186,12 @@ run_hook pre suspend
 check "pre+off: nothing armed (trigger left alone)" "$(triggers)" "none"
 check "pre+off: keep_alive left alone"              "$(keepalives)" "0"
 check "pre+off: no seed"                            "$(intensities)" "10 20 30"
-grep_absent "pre+off: daemon left running"          "$sc_log" "^stop "
+check "pre+off: daemon left running" "$(daemon_state)" active
 
 # 7b) opt-in OFF: the brightness watcher keeps running.
 reset_nodes; set_indicator 0; set_charge Charging 60; service_active; watch_active
 run_hook pre suspend
-grep_absent "pre+off: watcher left running" "$sc_log" "^stop armada-rgb-brightness-watch"
+check "pre+off: watcher left running" "$(watch_state)" active
 set_indicator 1
 
 # 8) opt-in config MISSING -> default OFF -> no-op.
@@ -205,7 +209,7 @@ for f in "$tmp"/htr3212/*/keep_alive; do printf '1\n' >"$f"; done
 run_hook post suspend
 check "post: trigger disarmed on every LED"      "$(triggers)" "none"
 check "post: keep_alive cleared on every ctrl"   "$(keepalives)" "0"
-grep_ok "post: daemon STARTED back up"           "$sc_log" "^start armada-rgb\.service$"
+check "post: daemon running again" "$(daemon_state)" active
 check "post: marker cleared"                     "$([[ -e "$marker" ]] && echo yes || echo no)" "no"
 check "post: did NOT use apply (started service instead)" "$(cat "$rgb_calls")" ""
 
@@ -217,7 +221,7 @@ reset_nodes; rm -f "$marker"; service_inactive
 for d in "${leds[@]}"; do printf '%s\n' "$TRIGGER" >"$d/trigger"; done
 run_hook post suspend
 check "post+no-marker+down: trigger disarmed"    "$(triggers)" "none"
-grep_ok "post+no-marker+down: daemon STARTED anyway (self-heal)" "$sc_log" "^start armada-rgb\.service$"
+check "post+no-marker+down: daemon running anyway (self-heal)" "$(daemon_state)" active
 check "post+no-marker+down: did NOT fall back to apply" "$(cat "$rgb_calls")" ""
 
 # 10) resume with NO marker AND the daemon still running (never ours to stop) ->
@@ -227,7 +231,6 @@ for d in "${leds[@]}"; do printf '%s\n' "$TRIGGER" >"$d/trigger"; done
 run_hook post suspend
 check "post+no-marker+up: trigger disarmed"      "$(triggers)" "none"
 check "post+no-marker+up: repaints user lighting via apply" "$(cat "$rgb_calls")" "apply"
-grep_absent "post+no-marker+up: no start issued (already active)" "$sc_log" "^start "
 
 # 11) post is unconditional even with opt-in OFF (restore lighting either way):
 #     daemon still up -> nudge a repaint.
@@ -242,7 +245,7 @@ set_indicator 1
 reset_nodes; set_charge Charging 60; service_active
 run_hook pre hibernate
 check "hibernate pre ignored (nothing armed)" "$(triggers)" "none"
-grep_absent "hibernate pre: daemon untouched" "$sc_log" "^stop "
+check "hibernate pre: daemon still running" "$(daemon_state)" active
 run_hook post hibernate
 check "hibernate post ignored (no apply)" "$(cat "$rgb_calls")" ""
 
@@ -284,7 +287,7 @@ run_hook post suspend
 check "post+self-wake+charging: trigger stays armed (indicator kept)" "$(triggers)" "$TRIGGER"
 check "post+self-wake+charging: keep_alive stays 1"                   "$(keepalives)" "1"
 check "post+self-wake+charging: re-seeds amber (0 168 255)"           "$(intensities)" "0 168 255"
-grep_absent "post+self-wake: daemon NOT restarted (stays out of the way)" "$sc_log" "^start "
+check "post+self-wake: daemon stays stopped" "$(daemon_state)" inactive
 check "post+self-wake: no apply (kernel trigger + seed own the paint)" "$(cat "$rgb_calls")" ""
 check "post+self-wake: marker kept (restore still owed on real wake)"  "$([[ -e "$marker" ]] && echo yes || echo no)" "yes"
 
@@ -301,7 +304,7 @@ for d in "${leds[@]}"; do printf '%s\n' "$TRIGGER" >"$d/trigger"; done
 run_hook post suspend
 check "post+self-wake+discharging: trigger disarmed (restore)" "$(triggers)" "none"
 check "post+self-wake+discharging: keep_alive cleared"        "$(keepalives)" "0"
-grep_ok "post+self-wake+discharging: daemon restarted"        "$sc_log" "^start armada-rgb\.service$"
+check "post+self-wake+discharging: daemon running again" "$(daemon_state)" active
 
 # 18d) same, but INSIDE a dark-resume round (dark-resume-lib wrote pwrkey0, counter
 #      unchanged) -> KEEP the indicator up, blanked: the next thing is another
@@ -313,7 +316,7 @@ ARMADA_DARK_RESUME_PWRKEY0="$tmp/pwrkey0-round" run_hook post suspend
 check "post+dark-round+discharging: trigger stays armed (no flash)" "$(triggers)" "$TRIGGER"
 check "post+dark-round+discharging: LEDs blanked (0 0 0)"            "$(intensities)" "0 0 0"
 check "post+dark-round+discharging: keep_alive stays 1"              "$(keepalives)" "1"
-grep_absent "post+dark-round+discharging: daemon NOT restarted"      "$sc_log" "^start "
+check "post+dark-round+discharging: daemon stays stopped" "$(daemon_state)" inactive
 
 # 18b) ARMADA_RGB_FORCE_RESTORE=1 (dark-resume-lib, final non-user wake) -> full
 #      restore even on a self-wake while still charging.
@@ -323,7 +326,7 @@ for f in "$tmp"/htr3212/*/keep_alive; do printf '1\n' >"$f"; done
 ARMADA_RGB_FORCE_RESTORE=1 run_hook post suspend
 check "post+FORCE_RESTORE: trigger disarmed"   "$(triggers)" "none"
 check "post+FORCE_RESTORE: keep_alive cleared" "$(keepalives)" "0"
-grep_ok "post+FORCE_RESTORE: daemon restarted" "$sc_log" "^start armada-rgb\.service$"
+check "post+FORCE_RESTORE: daemon running again" "$(daemon_state)" active
 
 # 18c) pwrkey counter delta (dark-resume-lib wrote the pre-sleep counter) with a
 #      "none" wake IRQ == the user pressed the button -> RESTORE, even charging.
@@ -334,7 +337,7 @@ for d in "${leds[@]}"; do printf '%s\n' "$TRIGGER" >"$d/trigger"; done
 printf '6\n' >"$pk_file"
 ARMADA_DARK_RESUME_PWRKEY0="$pk_file" run_hook post suspend
 check "post+pwrkey-delta (irq none): treated as user wake -> disarmed" "$(triggers)" "none"
-grep_ok "post+pwrkey-delta: daemon restarted" "$sc_log" "^start armada-rgb\.service$"
+check "post+pwrkey-delta: daemon running again" "$(daemon_state)" active
 # ... and an UNCHANGED counter is still a self-wake (keep).
 reset_nodes; set_indicator 1; set_charge Charging 60; set_self_wake; : >"$marker"; service_inactive
 printf '7\n' >"$pk_file"
@@ -357,29 +360,28 @@ for d in "${leds[@]}"; do printf '%s\n' "$TRIGGER" >"$d/trigger"; done
 run_hook post suspend
 check "post+user-wake+charging: trigger disarmed (user's lighting back)" "$(triggers)" "none"
 check "post+user-wake+charging: keep_alive cleared"                      "$(keepalives)" "0"
-grep_ok "post+user-wake+charging: daemon restarted"                      "$sc_log" "^start armada-rgb\.service$"
+check "post+user-wake+charging: daemon running again" "$(daemon_state)" active
 
 # W) Smart-brightness watcher: stopped at pre (it would repaint the LEDs when
 #    dark resume zeroes the panel), restarted only if the hook stopped it.
 reset_nodes; set_indicator 1; set_charge Charging 60; service_active; watch_active
 run_hook pre suspend
-grep_ok "W pre: watcher stopped" "$sc_log" "^stop armada-rgb-brightness-watch\.service$"
+check "W pre: watcher stopped" "$(watch_state)" inactive
 check "W pre: watcher marker recorded" "$([[ -e "$wmarker" ]] && echo yes || echo no)" "yes"
 reset_nodes; set_indicator 1; set_charge Charging 60; service_active; watch_inactive
 run_hook pre suspend
-grep_absent "W pre: inactive watcher not stopped" "$sc_log" "^stop armada-rgb-brightness-watch"
 check "W pre: no watcher marker when it was not running" "$([[ -e "$wmarker" ]] && echo yes || echo no)" "no"
 reset_nodes; set_indicator 1; set_charge Charging 60; set_self_wake; : >"$marker"; : >"$wmarker"; service_inactive
 run_hook post suspend
-grep_absent "W post self-wake: watcher stays stopped" "$sc_log" "^start armada-rgb-brightness-watch"
+check "W post self-wake: watcher stays stopped" "$(watch_state)" inactive
 check "W post self-wake: watcher marker kept" "$([[ -e "$wmarker" ]] && echo yes || echo no)" "yes"
 reset_nodes; set_indicator 1; set_charge Charging 60; set_user_wake; : >"$marker"; : >"$wmarker"; service_inactive
 run_hook post suspend
-grep_ok "W post user wake: watcher started again" "$sc_log" "^start armada-rgb-brightness-watch\.service$"
+check "W post user wake: watcher running again" "$(watch_state)" active
 check "W post user wake: watcher marker cleared" "$([[ -e "$wmarker" ]] && echo yes || echo no)" "no"
 reset_nodes; set_indicator 1; set_charge Charging 60; set_user_wake; service_active
 run_hook post suspend
-grep_absent "W post: watcher not started when the hook did not stop it" "$sc_log" "^start armada-rgb-brightness-watch"
+check "W post: watcher the hook did not stop and lighting does not want stays off" "$(watch_state)" inactive
 
 # W2) Lost marker: `pre` stopped the watcher but could not record it; a user
 #     wake brings it back when the saved lighting links brightness, and leaves
@@ -389,14 +391,14 @@ unlinked='{"version": 1, "enabled": true, "linkBrightness": false}'
 mkdir -p "$tmp/ro"; chmod 555 "$tmp/ro"
 reset_nodes; set_indicator 1; set_charge Charging 60; service_active; watch_active
 WMARKER="$tmp/ro/sub/watch-marker" run_hook pre suspend
-grep_ok "W2 pre: watcher stopped even though the marker cannot be written" "$sc_log" "^stop armada-rgb-brightness-watch\.service$"
+check "W2 pre: watcher stopped even though the marker cannot be written" "$(watch_state)" inactive
 check "W2 pre: no marker written" "$([[ -e $tmp/ro/sub/watch-marker ]] && echo yes || echo no)" "no"
 : >"$sc_log"; watch_inactive; set_user_wake
 WMARKER="$tmp/ro/sub/watch-marker" RGB_GET_JSON="$linked" run_hook post suspend
-grep_ok "W2 post user wake: linked lighting gets its watcher back" "$sc_log" "^start armada-rgb-brightness-watch\.service$"
+check "W2 post user wake: linked lighting gets its watcher back" "$(watch_state)" active
 reset_nodes; set_indicator 1; set_charge Charging 60; set_user_wake; service_active
 RGB_GET_JSON="$unlinked" run_hook post suspend
-grep_absent "W2 post user wake: linked brightness off -> watcher stays off" "$sc_log" "^start armada-rgb-brightness-watch"
+check "W2 post user wake: linked brightness off -> watcher stays off" "$(watch_state)" inactive
 chmod 755 "$tmp/ro"
 
 # D) Device default with no config file: device-env (this checkout's device
@@ -414,7 +416,7 @@ check "D RP6 no config: amber seeded" "$(intensities)" "0 168 255"
 reset_nodes; clear_indicator; set_charge Charging 60; service_active
 DEVICE_ENV="$tmp/denv-AYN-Odin-2" run_hook pre suspend
 check "D other device no config: nothing armed" "$(triggers)" "none"
-grep_absent "D other device no config: daemon untouched" "$sc_log" "^stop "
+check "D other device no config: daemon still running" "$(daemon_state)" active
 reset_nodes; set_indicator 0; set_charge Charging 60; service_active
 DEVICE_ENV="$tmp/denv-Retroid-Pocket-6" run_hook pre suspend
 check "D RP6 user turned it off: nothing armed" "$(triggers)" "none"

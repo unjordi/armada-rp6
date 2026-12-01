@@ -252,14 +252,18 @@ assert control.action_get_rgb_charge_indicator_enabled({}) == {"enabled": False,
 # device without it is off; the user's toggle is stored only while it differs.
 saved_env = control.device_env
 control.RGB_CHARGE_INDICATOR_CONFIG.unlink()
-control.device_env = lambda: {"ARMADA_SLEEP_CHARGE_LED": "1"}
+device_on = lambda: {"ARMADA_SLEEP_CHARGE_LED": "1"}
+device_off = lambda: {"ARMADA_SLEEP_CHARGE_LED": ""}
+control.device_env = device_on
 assert control.action_get_rgb_charge_indicator_enabled({})["enabled"] is True
-assert control.action_set_rgb_charge_indicator_enabled({"enabled": False})["enabled"] is False
-assert "enabled=0" in control.RGB_CHARGE_INDICATOR_CONFIG.read_text().splitlines()
-assert control.action_set_rgb_charge_indicator_enabled({"enabled": True})["enabled"] is True
-assert not any(line.startswith("enabled=") for line in control.RGB_CHARGE_INDICATOR_CONFIG.read_text().splitlines())
+# The user's "off" is kept while the device default is on.
+control.action_set_rgb_charge_indicator_enabled({"enabled": False})
+assert control.action_get_rgb_charge_indicator_enabled({})["enabled"] is False
+# Back to the device default: it follows the device again when that changes.
+control.action_set_rgb_charge_indicator_enabled({"enabled": True})
+control.device_env = device_off
+assert control.action_get_rgb_charge_indicator_enabled({})["enabled"] is False
 control.RGB_CHARGE_INDICATOR_CONFIG.unlink()
-control.device_env = lambda: {"ARMADA_SLEEP_CHARGE_LED": ""}
 assert control.action_get_rgb_charge_indicator_enabled({})["enabled"] is False
 control.device_env = saved_env
 
