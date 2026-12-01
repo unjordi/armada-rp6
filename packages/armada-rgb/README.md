@@ -97,6 +97,8 @@ Some LEDs read brighter than the panel at the same backlight level, so the
 scaled value is also multiplied by a per-device factor, the profile's
 `sync_scale` in `profiles.json` (`0.88` on the Retroid Pocket 6). Without one
 the factor is `1.0`; a catalog with a `sync_scale` outside `(0, 2]` is rejected.
+`armada-rgb device-sync-scale` prints that factor as `{"deviceSyncScale": <percent>}`
+(100 without one); Armada Control shows it until the user sets their own.
 
 ### `screen_sync`
 

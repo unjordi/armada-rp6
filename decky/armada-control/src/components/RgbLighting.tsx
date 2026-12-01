@@ -8,6 +8,7 @@ import { t } from "../i18n";
 import type { RgbChargeIndicator, RgbConfig } from "../types";
 import { SliderEdit, ToggleRow } from "./widgets";
 import { useDebouncedApply } from "../hooks/useDebouncedApply";
+import { effectiveSyncScale } from "../lib/rgbRequest";
 
 const UPDATE_INTERVAL_MS: number = 100;
 
@@ -120,7 +121,7 @@ export function RgbLighting({ config, setConfig }: {
         {config.linkBrightness ? <SliderEdit
           bottomSeparator="none"
           label={t("rgb.syncScale")}
-          value={config.syncScale ?? 100}
+          value={effectiveSyncScale(config)}
           min={10}
           max={200}
           step={1}

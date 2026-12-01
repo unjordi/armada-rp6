@@ -4,6 +4,7 @@ import { loadModule } from "./helpers/loadModule.ts";
 import * as configPatch from "../src/lib/configPatch.ts";
 import * as saves from "../src/lib/configSaveQueue.ts";
 import * as rgbRequest from "../src/lib/rgbRequest.ts";
+import { effectiveSyncScale } from "../src/lib/rgbRequest.ts";
 
 function backend() {
   const calls: Array<{ name: string; args: unknown[] }> = [];
@@ -38,4 +39,10 @@ test("charge indicator brightness is sent as the slider's number", async () => {
   const { api, calls } = backend();
   await api.setRgbChargeIndicatorBrightness(30);
   assert.deepEqual(calls, [{ name: "set_rgb_charge_indicator_brightness", args: [30] }]);
+});
+
+test("the sync-scale slider shows the factor in effect", () => {
+  assert.equal(effectiveSyncScale({ ...base, deviceSyncScale: 88 }), 88);
+  assert.equal(effectiveSyncScale({ ...base, deviceSyncScale: 100 }), 100);
+  assert.equal(effectiveSyncScale({ ...base, deviceSyncScale: 88, syncScale: 60 }), 60);
 });

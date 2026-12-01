@@ -26,7 +26,14 @@ rgb_environments = []
 supported = False
 
 
+device_scale = '{"deviceSyncScale": 88}'
+
+
 def check_output(command, **kwargs):
+    if command[-1] == "device-sync-scale":
+        if device_scale is None:
+            raise control.subprocess.CalledProcessError(1, command, stderr="")
+        return device_scale
     commands.append(command)
     if command and command[0] == control.RGB_TOOL:
         rgb_environments.append(kwargs.get("env", {}))
@@ -51,6 +58,13 @@ supported = True
 state = control.action_get_rgb({})
 assert state["color"] == "FFFFFF"
 assert commands.pop() == [control.RGB_TOOL, "get"]
+# The UI gets the device's own sync factor (armada-rgb device-sync-scale),
+# and 100 when armada-rgb cannot report one.
+assert state["deviceSyncScale"] == 88
+device_scale = None
+assert control.action_get_rgb({})["deviceSyncScale"] == 100
+commands.pop()
+device_scale = '{"deviceSyncScale": 88}'
 
 control.device_env = lambda: {"ARMADA_PRIMARY_BACKLIGHT": "panel0"}
 # A complete payload forwards enabled, smart brightness, saturation, and brightness settings.

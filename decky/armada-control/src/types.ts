@@ -155,6 +155,8 @@ export interface RgbConfig {
   speed?: number;
   /** LED-vs-screen factor in percent; absent uses the device profile's. */
   syncScale?: number | null;
+  /** The device profile's factor in percent, reported by armada-rgb. */
+  deviceSyncScale?: number;
 }
 
 export interface RgbChargeIndicator {

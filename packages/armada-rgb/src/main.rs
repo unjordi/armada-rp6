@@ -21,6 +21,8 @@ enum Command {
     Supported,
     /// Show the saved lighting configuration.
     Get,
+    /// Show this device's LED-vs-screen factor for linked brightness, in percent.
+    DeviceSyncScale,
     /// Set a solid color and brightness.
     Set {
         /// Whether the RGB lighting is enabled.
@@ -115,6 +117,12 @@ fn main() -> Result<()> {
             if !controller.is_supported() {
                 std::process::exit(1);
             }
+        }
+        Command::DeviceSyncScale => {
+            let value = serde_json::json!({
+                "deviceSyncScale": armada_rgb::device_sync_scale_percent(),
+            });
+            println!("{value}");
         }
         Command::Get => {
             let config: LightingConfig = controller.get()?;

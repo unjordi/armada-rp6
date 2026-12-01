@@ -20,3 +20,8 @@ export function rgbSetArgs(config: RgbConfig): RgbSetArgs {
     config.syncScale ?? null,
   ];
 }
+
+// What linked brightness uses right now: the user's factor, else the device's.
+export function effectiveSyncScale(config: RgbConfig): number {
+  return config.syncScale ?? config.deviceSyncScale ?? 100;
+}

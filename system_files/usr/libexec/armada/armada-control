@@ -694,10 +694,22 @@ def run_rgb(command):
     return config
 
 
+def with_device_sync_scale(config):
+    # The factor linked brightness uses while the user has not set one.
+    try:
+        output = subprocess.check_output(
+            [RGB_TOOL, "device-sync-scale"], text=True, timeout=5, stderr=subprocess.PIPE
+        )
+        scale = json.loads(output).get("deviceSyncScale")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        scale = None
+    return {**config, "deviceSyncScale": scale if isinstance(scale, int) else 100}
+
+
 def action_get_rgb(request):
     if not rgb_supported():
         return None
-    return run_rgb(["get"])
+    return with_device_sync_scale(run_rgb(["get"]))
 
 
 def action_set_rgb(request):
@@ -796,7 +808,7 @@ def action_set_rgb(request):
         if not valid_scale:
             raise ValueError("invalid RGB sync scale")
         command += ["--sync-scale", str(sync_scale)]
-    return run_rgb(command)
+    return with_device_sync_scale(run_rgb(command))
 
 
 def read_rgb_charge_indicator():

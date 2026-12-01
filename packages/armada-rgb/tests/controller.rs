@@ -751,6 +751,24 @@ fn sync_scale_comes_from_the_device_profile() {
 }
 
 #[test]
+fn device_sync_scale_reports_the_profile_factor() {
+    for (model, expected) in [("Retroid Pocket 6", 88), ("Retroid Pocket 5", 100), ("No Such Handheld", 100)] {
+        let fixture: Fixture = Fixture::new();
+        for side in ["l", "r"] {
+            for index in 1..=4 {
+                fixture.target(&format!("rgb:{side}{index}"), "blue green red", "255");
+            }
+        }
+        fs::write(&fixture.model, format!("{model}\0")).unwrap();
+        fs::write(&fixture.profiles, include_bytes!("../profiles.json")).unwrap();
+        let output = fixture.binary().arg("device-sync-scale").output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(value["deviceSyncScale"], expected, "{model}");
+    }
+}
+
+#[test]
 fn packaged_profiles_scale_the_rp6_and_not_its_siblings() {
     assert_eq!(run_synced_static(None, Some("Retroid Pocket 6")), "89");
     assert_eq!(run_synced_static(None, Some("Retroid Pocket 6 TOP-DPAD")), "89");
