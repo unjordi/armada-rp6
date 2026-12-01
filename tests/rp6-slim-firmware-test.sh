@@ -62,6 +62,11 @@ PY
     echo x > "$fw/qcom/eliza/eliza-cqs-evk-tplg.bin"
     ln -s ../eliza/eliza-cqs-evk-tplg.bin "$fw/qcom/sm8550/SM8550-HDK-tplg.bin"
     echo x > "$fw/newvendor/unknown.bin"
+    mkdir -p "$fw/dpaa2" "$fw/ti/audio" "$fw/rsi"
+    echo x > "$fw/dpaa2/mc.itb"
+    echo x > "$fw/ti/audio/tas.bin"
+    ln -s ti/audio/tas.bin "$fw/TAS2XXX0C94.bin"
+    echo x > "$fw/rsi/rs9113_wlan_qspi.rps"
 }
 
 work=$(mktemp -d)
@@ -80,6 +85,9 @@ for f in qcom/sm8550/retroidpocket/rp6/adsp.mbn qca/hmtbtfw20.tlv.xz qcom/a740_s
 done
 check "A RP6 topology link into qcom/eliza still resolves" "$([ -e "$fw/qcom/sm8550/SM8550-HDK-tplg.bin" ] && echo 0 || echo 1)"
 check "A unaudited family kept (newvendor)" "$([ -e "$fw/newvendor/unknown.bin" ] && echo 0 || echo 1)"
+check "A vendor family with no RP6 consumer removed (dpaa2)" "$([ ! -e "$fw/dpaa2" ] && echo 0 || echo 1)"
+check "A root symlink into a removed family removed (TAS2XXX0C94.bin -> ti/)" "$([ ! -L "$fw/TAS2XXX0C94.bin" ] && echo 0 || echo 1)"
+check "A USB/SDIO dongle family kept (rsi)" "$([ -e "$fw/rsi/rs9113_wlan_qspi.rps" ] && echo 0 || echo 1)"
 
 # B. the RP6 device tree asks for a file under a directory the pass removes
 make_root "$work/b" "qcom/sm8750/adsp.mbn"

@@ -24,7 +24,13 @@ QCOM_OTHER_SOCS=(
 
 # Vendor families: no driver in this kernel can load them on the RP6 (driver absent, or it only binds
 # hardware the RP6 does not have and cannot take over USB/SD).
-FW_FAMILIES=()
+FW_FAMILIES=(
+    3com HP LENOVO Lontium adaptec advansys aeonsemi aic airoha amlogic amphion ar3k arm ath9k_htc atmel
+    atusb awinic bnx2 bnx2x cadence cavium cis cnm cpia2 cxgb3 cxgb4 dabusb dell dpaa2 dsp56k e100
+    edgeport emi26 ene-ub6250 go7007 hid imx inside-secure isci ixp4xx kaweth keyspan keyspan_pda matrox
+    meson morsemicro moxa mwl8k mwlwifi ositech powervr qlogic r128 realtek rockchip sdca slicoss sxg
+    tehuti ti ti-keystone tigon ueagle-atm vxge wfx
+)
 
 required=$(mktemp)
 trap 'rm -f "$required"' EXIT
