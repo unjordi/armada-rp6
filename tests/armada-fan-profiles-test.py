@@ -1,4 +1,8 @@
+import configparser
 import copy
+import os
+import shlex
+import subprocess
 import importlib.machinery
 import importlib.util
 import sys
@@ -52,8 +56,10 @@ class FanProfilesTest(unittest.TestCase):
     def curve(self, name="moderate", **changes):
         return {**fan_curves.get_state()["fanCurves"][name], **changes}
 
-    def daemon(self):
+    def daemon(self, env=None):
         daemon = powerd.ArmadaPower.__new__(powerd.ArmadaPower)
+        if env is not None:
+            daemon.env = env
         (daemon.default_profile, daemon.underclock_config, daemon.fan_curves,
          daemon.profile_config, daemon.fan_config, daemon.suspend_config,
          daemon.system_config) = daemon.parse_config()
@@ -325,6 +331,50 @@ class FanProfilesTest(unittest.TestCase):
         daemon.fan_hwmon = hwmon
         daemon.apply_sleep_charging_pwm()
         self.assertFalse(attribute.exists())
+
+    def device_env(self, model):
+        # The env device-env publishes for `model` from this checkout's device confs.
+        output = subprocess.run(
+            [str(ROOT / "system_files/usr/libexec/armada/device-env")], check=True,
+            capture_output=True, text=True,
+            env={**os.environ, "ARMADA_MODEL": model,
+                 "ARMADA_DEVICE_DIR": str(ROOT / "system_files/usr/lib/armada/devices"),
+                 "ARMADA_MEM_SLEEP_PATH": "/nonexistent", "ARMADA_SLEEP_CONFIG": "/nonexistent"},
+        ).stdout
+        return {key: (shlex.split(value) or [""])[0]
+                for key, _, value in (line.partition("=") for line in output.splitlines())}
+
+    def user_charging_pwm_set(self):
+        user = configparser.ConfigParser()
+        user.read_string(self.user.read_text() if self.user.exists() else "")
+        return user.has_option("fan", "charging_pwm")
+
+    def sleep_charging_written(self, env):
+        hwmon = Path(self.work.name) / "hwmon-sleep"
+        hwmon.mkdir(exist_ok=True)
+        (hwmon / "pwm1_sleep_charging").write_text("0\n")
+        daemon = self.daemon(env)
+        daemon.fan_hwmon = hwmon
+        daemon.apply_sleep_charging_pwm()
+        return (hwmon / "pwm1_sleep_charging").read_text().strip()
+
+    def test_sleep_charging_pwm_defaults_per_device_and_the_user_wins(self):
+        rp6, odin2 = self.device_env("Retroid Pocket 6"), self.device_env("AYN Odin 2")
+        self.assertEqual(self.sleep_charging_written(rp6), "51")
+        self.assertEqual(self.sleep_charging_written(odin2), "0")
+        with patch("armada_control.system.device_env", return_value=rp6):
+            self.assertEqual(fan_curves.save_charging_pwm(80), 80)
+        self.assertEqual(self.sleep_charging_written(rp6), "80")
+        # Back to the device default on the RP6: the override goes away.
+        with patch("armada_control.system.device_env", return_value=rp6):
+            fan_curves.save_charging_pwm(51)
+        self.assertFalse(self.user_charging_pwm_set())
+        self.assertEqual(self.sleep_charging_written(rp6), "51")
+        # 51 is not the default elsewhere, so another device keeps the override.
+        with patch("armada_control.system.device_env", return_value=odin2):
+            fan_curves.save_charging_pwm(51)
+        self.assertTrue(self.user_charging_pwm_set())
+        self.assertEqual(self.sleep_charging_written(odin2), "51")
 
     def test_suspend_charging_and_missing_sensor_safety(self):
         fan_curves.save_all({"moderate": self.curve(curve="0:0,90:255", min_pwm=60)})

@@ -173,6 +173,7 @@ vars=(
     ARMADA_PRIME_CORES
     ARMADA_IRQ_CORES
     ARMADA_GPU_STOCK_MAX_MHZ
+    ARMADA_FAN_SLEEP_CHARGING_PWM
 )
 
 for var in "${vars[@]}"; do

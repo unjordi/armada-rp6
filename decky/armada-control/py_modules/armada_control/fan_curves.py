@@ -9,7 +9,9 @@ from .fan_sensors import get_current_temp
 from .power_config import FACTORY_POWER_CONFIG, POWER_CONFIG, POWER_CONFIG_LOCK, render_config
 
 sys.path.insert(0, os.environ.get("ARMADA_GAME_TWEAKS_LIB", "/usr/lib/armada"))
-from armada_fan import FAN_DEFAULTS, discover_fan_hwmon, normalize_fan_settings, read_fan_settings
+from armada_fan import (
+    FAN_DEFAULTS, device_charging_pwm, discover_fan_hwmon, normalize_fan_settings, read_fan_settings,
+)
 
 # Profile armada-powerd is actually running (may differ from [general] default_profile).
 STATE_FILE = Path("/var/lib/armada/powerd.state")
@@ -218,12 +220,31 @@ def render_all(fan_curves, deleted=None):
     return render_config(parser)
 
 
+def default_charging_pwm(factory=None):
+    from .system import device_env
+
+    if factory is None:
+        factory = _read(FACTORY_POWER_CONFIG).getint("fan", "charging_pwm", fallback=0)
+    try:
+        env = device_env()
+    except Exception:
+        env = {}
+    return device_charging_pwm(env, factory)
+
+
+def effective_charging_pwm(power):
+    """What the slider shows: the user's value, else the device default."""
+    merged = int(power["fan"].get("charging_pwm", 0))
+    if _read(POWER_CONFIG).has_option("fan", "charging_pwm"):
+        return merged
+    return default_charging_pwm(merged)
+
+
 def save_charging_pwm(pwm):
     pwm = normalize_fan_settings({**FAN_DEFAULTS, "min_pwm": pwm})["min_pwm"]
     with POWER_CONFIG_LOCK:
         parser = _read(POWER_CONFIG)
-        factory = _read(FACTORY_POWER_CONFIG).getint("fan", "charging_pwm", fallback=0)
-        set_or_clear(parser, "fan", "charging_pwm", pwm, pwm != factory)
+        set_or_clear(parser, "fan", "charging_pwm", pwm, pwm != default_charging_pwm())
         call("write_config", name="power", text=render_config(parser))
         return pwm
 
