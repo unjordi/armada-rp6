@@ -62,8 +62,10 @@ clear_indicator() { rm -f "$indicator_config"; }
 # ---- fake armada-rgb tool (logs its argv) -----------------------------------
 rgb_calls="$tmp/calls.log"; : >"$rgb_calls"
 rgb_tool="$tmp/armada-rgb"
+# `get` prints $RGB_GET_JSON (the saved lighting); other calls are logged.
 cat >"$rgb_tool" <<'EOF'
 #!/bin/bash
+if [[ "$1" == get ]]; then printf '%s\n' "${RGB_GET_JSON:-}"; exit 0; fi
 echo "$@" >>"$RGB_CALLS"
 EOF
 chmod +x "$rgb_tool"
@@ -98,7 +100,7 @@ run_hook() { # $1=pre|post  $2=suspend|hibernate  [$3=rgb_tool override]
         ARMADA_RGB_TOOL="${3:-$rgb_tool}" \
         ARMADA_RGB_SERVICE="armada-rgb.service" \
         ARMADA_RGB_DAEMON_MARKER="$marker" \
-        ARMADA_RGB_WATCH_MARKER="$wmarker" \
+        ARMADA_RGB_WATCH_MARKER="${WMARKER:-$wmarker}" \
         ARMADA_RGB_CHARGE_INDICATOR_CONFIG="$indicator_config" \
         ARMADA_RGB_INDICATOR_LEDS="$LEDS_GLOB" \
         ARMADA_RGB_KEEPALIVE="$KA_GLOB" \
@@ -377,6 +379,24 @@ check "W post user wake: watcher marker cleared" "$([[ -e "$wmarker" ]] && echo 
 reset_nodes; set_indicator 1; set_charge Charging 60; set_user_wake; service_active
 run_hook post suspend
 grep_absent "W post: watcher not started when the hook did not stop it" "$sc_log" "^start armada-rgb-brightness-watch"
+
+# W2) Lost marker: `pre` stopped the watcher but could not record it; a user
+#     wake brings it back when the saved lighting links brightness, and leaves
+#     it off when the user turned linked brightness off.
+linked='{"version": 1, "enabled": true, "linkBrightness": true}'
+unlinked='{"version": 1, "enabled": true, "linkBrightness": false}'
+mkdir -p "$tmp/ro"; chmod 555 "$tmp/ro"
+reset_nodes; set_indicator 1; set_charge Charging 60; service_active; watch_active
+WMARKER="$tmp/ro/sub/watch-marker" run_hook pre suspend
+grep_ok "W2 pre: watcher stopped even though the marker cannot be written" "$sc_log" "^stop armada-rgb-brightness-watch\.service$"
+check "W2 pre: no marker written" "$([[ -e $tmp/ro/sub/watch-marker ]] && echo yes || echo no)" "no"
+: >"$sc_log"; watch_inactive; set_user_wake
+WMARKER="$tmp/ro/sub/watch-marker" RGB_GET_JSON="$linked" run_hook post suspend
+grep_ok "W2 post user wake: linked lighting gets its watcher back" "$sc_log" "^start armada-rgb-brightness-watch\.service$"
+reset_nodes; set_indicator 1; set_charge Charging 60; set_user_wake; service_active
+RGB_GET_JSON="$unlinked" run_hook post suspend
+grep_absent "W2 post user wake: linked brightness off -> watcher stays off" "$sc_log" "^start armada-rgb-brightness-watch"
+chmod 755 "$tmp/ro"
 
 # Charge-indicator brightness (Armada Control slider): the seed paints at that
 # percent of max_brightness; no key or a bad value keeps the full 255.

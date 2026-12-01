@@ -136,25 +136,39 @@ stop_daemon() {
     systemctl is-active --quiet "$rgb_service" 2>/dev/null || return 0
     mkdir -p "$(dirname "$daemon_marker")" 2>/dev/null || true
     if timeout 5 systemctl stop "$rgb_service" 2>/dev/null; then
-        : >"$daemon_marker" 2>/dev/null || true
+        { : >"$daemon_marker"; } 2>/dev/null || true
     fi
 }
 
-# The watcher comes back only if this hook stopped it.
+# The watcher runs while the saved lighting is on with linked brightness
+# (armada-rgb watch exits otherwise; its .path restarts it when rgb.json changes).
+watch_wanted() {
+    local config
+    [[ -x "$rgb_tool" ]] || return 1
+    config=$(timeout 5 "$rgb_tool" get 2>/dev/null) || return 1
+    grep -Eq '"enabled": *true' <<<"$config" && grep -Eq '"linkBrightness": *true' <<<"$config"
+}
+
 stop_watch() {
     command -v systemctl >/dev/null 2>&1 || return 0
     systemctl is-active --quiet "$watch_service" 2>/dev/null || return 0
     mkdir -p "$(dirname "$watch_marker")" 2>/dev/null || true
     if timeout 5 systemctl stop "$watch_service" 2>/dev/null; then
-        : >"$watch_marker" 2>/dev/null || true
+        { : >"$watch_marker"; } 2>/dev/null || true
     fi
 }
 
+# Back after a user wake if this hook stopped it, or if the saved lighting
+# wants it (covers a lost marker); never started for lighting that has it off.
 start_watch() {
-    [[ -e "$watch_marker" ]] || return 0
+    local stopped=0
+    [[ -e "$watch_marker" ]] && stopped=1
     rm -f "$watch_marker" 2>/dev/null || true
     command -v systemctl >/dev/null 2>&1 || return 0
-    timeout 5 systemctl start "$watch_service" 2>/dev/null || true
+    systemctl is-active --quiet "$watch_service" 2>/dev/null && return 0
+    if (( stopped )) || watch_wanted; then
+        timeout 5 systemctl start "$watch_service" 2>/dev/null || true
+    fi
 }
 
 # Bring the daemon back after resume. Idempotent and independent of the marker:
