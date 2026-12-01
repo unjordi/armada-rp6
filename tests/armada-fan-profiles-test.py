@@ -303,6 +303,29 @@ class FanProfilesTest(unittest.TestCase):
         self.user.write_text(self.user.read_text() + "\n[profile.balanced]\nfan_curve=0:0,100:255\n")
         self.assertIsInstance(self.daemon().profile_settings()["fan_curve"], list)
 
+    def test_charging_pwm_from_settings_reaches_the_kernel_sleep_attribute(self):
+        hwmon = Path(self.work.name) / "hwmon0"
+        hwmon.mkdir()
+        attribute = hwmon / "pwm1_sleep_charging"
+        attribute.write_text("0\n")
+        fan_curves.save_charging_pwm(80)
+        daemon = self.daemon()
+        daemon.fan_hwmon = hwmon
+        daemon.apply_sleep_charging_pwm()
+        self.assertEqual(attribute.read_text().strip(), "80")
+        fan_curves.save_charging_pwm(0)
+        daemon = self.daemon()
+        daemon.fan_hwmon = hwmon
+        daemon.apply_sleep_charging_pwm()
+        self.assertEqual(attribute.read_text().strip(), "0")
+        # A kernel without the attribute gets nothing written.
+        attribute.unlink()
+        fan_curves.save_charging_pwm(80)
+        daemon = self.daemon()
+        daemon.fan_hwmon = hwmon
+        daemon.apply_sleep_charging_pwm()
+        self.assertFalse(attribute.exists())
+
     def test_suspend_charging_and_missing_sensor_safety(self):
         fan_curves.save_all({"moderate": self.curve(curve="0:0,90:255", min_pwm=60)})
         daemon = self.daemon()

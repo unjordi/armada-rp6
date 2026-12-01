@@ -1,0 +1,45 @@
+From: unjordi <jordi@ciencias.unam.mx>
+Subject: [PATCH] hwmon: pwm-fan: keep the charging fan speed in suspend-to-RAM
+
+pwm1_sleep_charging only applies to suspend-to-idle; in suspend-to-RAM the
+fan is always powered off, so a handheld charging in deep sleep heats up
+with no airflow. Apply the same speed when the target state is
+suspend-to-RAM. No CPU runs there, so the charger is checked once at
+suspend entry and the speed is held until resume; a charger detach must
+wake the system (battmgr does on these boards) for the next suspend to
+stop the fan. The fan supply must stay powered in suspend (drop
+regulator-off-in-suspend on that rail in DT) and the PWM provider must
+keep its output while the AP is off (true for the PMIC LPG). The default
+of 0 keeps the fan off in every sleep state.
+---
+--- a/Documentation/hwmon/pwm-fan.rst
++++ b/Documentation/hwmon/pwm-fan.rst
+@@ -32,5 +32,7 @@
+ =============== ======= =======================================================
+ 
+ pwm1_sleep_charging (rw) is a fan speed (0-255) kept during suspend-to-idle
+-while external power is present. With the default 0, the fan is stopped
+-during suspend. It is ignored when pwm1_enable is 0.
++and suspend-to-RAM while external power is present. With the default 0, the
++fan is stopped during suspend. It is ignored when pwm1_enable is 0. In
++suspend-to-RAM the charger is checked once at suspend entry and the speed is
++held until resume; the fan supply has to stay powered in suspend.
+--- a/drivers/hwmon/pwm-fan.c
++++ b/drivers/hwmon/pwm-fan.c
+@@ -847,8 +847,14 @@
+ 
+ 	mutex_lock(&ctx->lock);
+ 	ctx->pwm_awake = ctx->pwm_value;
+-	/* The PWM and supply providers must keep working in s2idle */
+-	if (ctx->pwm_sleep_charging && pm_suspend_target_state == PM_SUSPEND_TO_IDLE) {
++	/*
++	 * The PWM and supply providers must keep working in s2idle. In
++	 * suspend-to-RAM nothing runs the notifier: the speed chosen here is
++	 * held until resume, and the fan supply must not be cut in suspend.
++	 */
++	if (ctx->pwm_sleep_charging &&
++	    (pm_suspend_target_state == PM_SUSPEND_TO_IDLE ||
++	     pm_suspend_target_state == PM_SUSPEND_MEM)) {
+ 		ctx->suspended = true;
+ 		ctx->charging_valid = false;
+ 		ret = pwm_fan_apply_charging(ctx);
