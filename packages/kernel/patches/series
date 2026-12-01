@@ -15,6 +15,8 @@
 0070-arm64-dts-qcom-dpu-lutdma-reg.patch
 0076-drm-msm-dpu-expose-abgr-xbgr-2101010-on-planes.patch
 0077-drm-msm-dpu-plane-igc-3d-lut-color-pipelines.patch
+0077a-drm-atomic-duplicate-state-of-all-colorops.patch
+0077b-drm-msm-dpu-return-einval-when-no-sspp-is-free.patch
 0078-drm-msm-dpu-fix-vblank-timestamps-on-command-mode-panels.patch
 0078a-drm-msm-dpu-program-merge3d-for-command-mode.patch
 0016-rp5-smooth-brightness-adjustment.patch
@@ -35,6 +37,7 @@
 0063-gpu-drm-panel-add-wt0600-1k-panel.patch
 0104-drm-panel-Add-Retroid-Pocket-6-panel.patch
 0104a-drm-panel-visionox-vtdr6130-add-sm8250.patch
+1111-drm-panel-vtdr6130-add-pocket-duo.patch
 0105-dt-bindings-display-panel-retroid-il97680a.patch
 0105a-drm-panel-retroid-il97680a.patch
 0105b-drm-panel-il97680a-backport-orientation-helper.patch
@@ -171,6 +174,9 @@ v9_20260801_sachin_garg_media_iris_cache_work_mode_in_iris_set_stage.patch
 1036-media-iris-only-rescale-decoder-power-on-bitstream-queue.patch
 1037-media-iris-decode-in-stage-1-at-the-top-clock-by-default.patch
 1370-media-iris-a-resolution-change-last-buffer-is-not-an-error.patch
+1087-media-iris-release-gen1-input-internal-buffers-when-stopping-before-decode.patch
+1088-media-iris-defer-gen1-capture-setup-until-the-sequence-is-known.patch
+1089-media-iris-never-return-a-gen1-decoded-frame-stamped-zero.patch
 
 # ============== System tweaks ==============
 0500-ROCKNIX-set-boot-fanspeed.patch
@@ -221,17 +227,21 @@ v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
 0304-ASoC-wcd938x-treat-failed-zdet-ramp-as-floating.patch
 0305-backlight-qcom-wled-always-disable-ovp-irq-at-probe.patch
 
-# ============== SM8750 (AYN Odin 3, KONKR Pocket FIT Elite) ==============
+# ============== SM8750 (AYN Odin 3 / Portal, KONKR Pocket FIT Elite) ==============
 0026-dt-bindings-arm-qcom-ids-Add-SoC-ID-for-CQ8725S.patch
 0027-soc-qcom-socinfo-Add-CQ8725S-SoC-ID.patch
 0034-arm64-dts-qcom-sm8750-Add-UART15.patch
 0033-arm64-dts-qcom-sm8750-gpu-clock-controllers.patch
-0038-arm64-dts-qcom-sm8750-add-GPU-nodes.patch
-0038a-arm64-dts-qcom-sm8750-map-A8xx-RSCC-registers.patch
+0038-arm64-dts-qcom-sm8750-Add-GPU-and-GMU-nodes.patch
+0038a-arm64-dts-qcom-sm8750-Add-GPU-cooling.patch
+0038b-arm64-dts-qcom-sm8750-keep-the-A830-chip-id-0x44050000.patch
+0038c-arm64-dts-qcom-sm8750-poll-the-GPU-thermal-zones-while-throttling.patch
 0035-arm64-dts-qcom-sm8750-set-CPU-capacity-dmips-mhz.patch
 0037-arm64-dts-qcom-sm8750-add-CPU-thermal-cooling.patch
 0556a-arm64-dts-qcom-sm8750-add-the-soccp.patch
-0049-drm-msm-a8xx-add-adreno-830-catalog.patch
+0049-drm-msm-a8xx-Add-support-for-Adreno-830-GPU.patch
+0049b-drm-msm-a6xx-Honor-perfmode_bw-threshold-on-A8x.patch
+0049c-drm-msm-a8xx-accept-the-A830-chip-id-0x44050000.patch
 0039-wifi-ath12k-add-initial-hardware-definition-for-WCN7.patch
 0040-wifi-ath12k-send-QDSS-config-when-CNSS_QDSS_CFG_MISS.patch
 0041-wifi-ath12k-disable-CNSS_QDSS_CFG_MISS_V01-for-the-W.patch
@@ -247,12 +257,18 @@ v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
 0072-ASoC-lpass-rx-macro-add-HPH-PCM-mode.patch
 0073-ASoC-wcd939x-add-HPH-PCM-HiFi-mode.patch
 0081-ASoC-wcd939x-fix-headphone-analog-volume-controls.patch
+0082-ASoC-wcd939x-sdw-program-the-class-H-port-window.patch
+0083-ASoC-wcd-clsh-run-the-class-H-start-up-only-once.patch
+0084-ASoC-wcd-common-skip-the-interrupt-loop-without-a-regmap.patch
 0074-soundwire-qcom-PCM-data-port-format-enable.patch
+0086-soundwire-qcom-add-an-optional-SSP-period.patch
+0087-ASoC-wcd939x-read-the-codec-version-once-it-is-on-the-bus.patch
+0088-ASoC-wcd939x-fix-the-first-impedance-ramp-on-HPH_L.patch
+0089-ASoC-wcd939x-reset-an-untrimmed-codec-once-the-SoundWire-bus-runs.patch
 0075-ASoC-wsa884x-preserve-Pocket-S2-compander-gain.patch
 0612-ROCKNIX-odin3-q6apm-start-mi2s-port-at-prepare.patch
 0613-ASoC-q6apm-scope-prepare-start-to-MI2S.patch
 0528-ASoC-qcom-sc8280xp-suspend-the-card-and-its-streams.patch
-0538-ASoC-qcom-sc8280xp-cap-Pocket-DS-speaker-digital-volume.patch
 0529-ASoC-qdsp6-q6apm-fail-the-graph-open-when-the-DSP-rejects-it.patch
 0530-ASoC-qdsp6-release-AudioReach-graphs-across-system-suspend.patch
 0531-ASoC-qcom-sc8280xp-release-the-board-i2s-clock-across-system-suspend.patch
@@ -260,6 +276,10 @@ v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
 1021-wifi-ath12k-fix-single-pdev-frequency-ranges.patch
 1022-wifi-ath12k-split-WCN7860-scans-by-firmware-ranges.patch
 1023-wifi-ath12k-protect-TX-during-associated-range-scans.patch
+
+# ============== AYN Odin 3 Portal ==============
+1304-drm-panel-vtdr6130-add-odin3portal.patch
+1305-drm-panel-vtdr6130-allow-calibrating-the-odin3portal-frame-length.patch
 
 # ============== LPASS clocks released in s2idle (7.3 backports + force suspend) ==============
 0557-ASoC-codecs-lpass-wsa-macro-switch-to-pm-clock-framework.patch
@@ -271,6 +291,9 @@ v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
 0563-ASoC-codecs-lpass-macro-force-runtime-suspend-across-system-sleep.patch
 0080-ASoC-codecs-lpass-tx-macro-track-every-active-decimator.patch
 0564-soundwire-qcom-force-runtime-suspend-across-system-sleep.patch
+0570-soundwire-qcom-skip-the-clock-stop-handshake-for-the-pmic-haptics-port.patch
+0090-soundwire-qcom-wait-for-the-link-to-stop-before-gating-the-clock.patch
+0091-soundwire-qcom-restart-the-enumeration-when-it-fails.patch
 0565-pinctrl-qcom-sm8650-lpass-lpi-force-runtime-suspend-across-system-sleep.patch
 
 # ============== Firmware ==============
@@ -289,8 +312,9 @@ v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
 1108-arm64-dts-qcom-eliza-gpu-smmu.patch
 1109-arm64-dts-qcom-eliza-gpu.patch
 1110-arm64-dts-qcom-eliza-gpu-cooling.patch
-1111-drm-panel-vtdr6130-add-pocket-duo.patch
 1114-remoteproc-qcom-add-eliza-wpss.patch
+1115-drm-msm-a6xx-mask-unhandled-rbbm-interrupts.patch
+1116-drm-msm-a6xx-set-up-a722-without-a-bv-pipe.patch
 1140-wifi-ath12k-move-MSI-state-from-ath12k-pci-to-ath12k-base.patch
 1141-wifi-ath12k-share-the-register-window-geometry-with-the-core.patch
 1142-wifi-ath12k-let-the-MSI-CE-DP-IRQ-setup-serve-platform-devices.patch
@@ -330,8 +354,15 @@ v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
 1177-dt-bindings-describe-eliza-audio-resources.patch
 1178-ASoC-qcom-q6prm-add-missing-mclk-ids.patch
 1179-ASoC-qcom-fix-duo-speaker-slot-width.patch
+0085-ASoC-qcom-sc8280xp-restart-SoundWire-streams-across-system-suspend.patch
 1180-ASoC-qcom-q6apm-allow-s32-playback.patch
 1181-cpufreq-dt-platdev-blocklist-eliza.patch
 1182-arm64-dts-qcom-eliza-add-cpu-l3-scaling.patch
+1183-wifi-ath12k-associate-WCN7750-as-HE-on-6-GHz.patch
 1302-input-rsinput-support-retroid-pocket-duo.patch
 1303-serial-qcom-geni-allow-shorter-rx-dma-transfer.patch
+1306-input-gpio-keys-let-other-drivers-read-a-button-state.patch
+1307-input-pm8941-pwrkey-ignore-presses-while-lid-is-closed.patch
+
+# ============== Build host tools ==============
+0000-tools-linux-types.h-Add-128-bit-integer-types-for-arm64-UAPI-structures.patch
