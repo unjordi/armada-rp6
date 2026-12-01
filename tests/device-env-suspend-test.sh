@@ -74,6 +74,13 @@ check "unknown device keeps the s2idle fleet default" \
 check "RP6 stays on deep when only deep is advertised" \
     "$(resolve_mode 'Retroid Pocket 6' '[deep]')" deep
 
+# 6b. A kernel without deep: the RP6 default drops to real s2idle when it is
+#     advertised, and to fake only when no real mode is.
+check "RP6 without deep in mem_sleep falls back to s2idle" \
+    "$(resolve_mode 'Retroid Pocket 6' '[s2idle]')" s2idle
+check "RP6 with no real sleep mode falls back to fake" \
+    "$(resolve_mode 'Retroid Pocket 6' '')" fake
+
 # 7. Fleet gate: an UNVALIDATED model (AYN Odin 2) does not run deep even when a
 #    user sleep.conf asks for it and the kernel advertises deep -- it falls back
 #    to the profile default (s2idle): kernel support alone does not enable deep.

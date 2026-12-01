@@ -84,7 +84,12 @@ fi
 if [[ "${ARMADA_SUSPEND_MODE:-}" == deep && "$deep_validated" != 1 ]]; then
     ARMADA_SUSPEND_MODE=$profile_suspend_mode
 fi
-# Never hand systemd-sleep a mode mem_sleep does not advertise.
+# Never hand systemd-sleep a mode mem_sleep does not advertise; deep falls
+# back to s2idle before fake.
+if [[ "${ARMADA_SUSPEND_MODE:-}" == deep ]] &&
+    ! grep -qw deep <<<"$mem_sleep_modes" && grep -qw s2idle <<<"$mem_sleep_modes"; then
+    ARMADA_SUSPEND_MODE=s2idle
+fi
 if [[ "${ARMADA_SUSPEND_MODE:-fake}" != fake ]] &&
     ! grep -qw "$ARMADA_SUSPEND_MODE" <<<"$mem_sleep_modes"; then
     ARMADA_SUSPEND_MODE=fake
