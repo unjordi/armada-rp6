@@ -1,6 +1,11 @@
 #!/bin/bash
 set -euxo pipefail
 
+# RP6 slim pass: the firmware the RP6 hardware can load, listed before ANY removal in this script and
+# checked after the last one (rp6-slim-firmware.sh).
+rp6_required=$(mktemp)
+./rp6-firmware-requerido.py > "$rp6_required"
+
 # Firmware for unrelated hardware.
 dnf5 -y remove --no-autoremove \
     amd-gpu-firmware \
@@ -91,3 +96,7 @@ rm -rf \
     /usr/lib/firmware/rtl_nic \
     /usr/lib/firmware/ti-connectivity \
     /usr/lib/firmware/xe
+
+# RP6 slim pass (docs/rp6-slim.md). Last, so its firmware guard sees every removal above.
+ARMADA_SLIM_REQUIRED="$rp6_required" ./rp6-slim-firmware.sh
+rm -f "$rp6_required"
