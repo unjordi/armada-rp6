@@ -98,5 +98,6 @@ rm -rf \
     /usr/lib/firmware/xe
 
 # RP6 slim pass (docs/rp6-slim.md). Last, so its firmware guard sees every removal above.
+./rp6-slim-vulkan.sh
 ARMADA_SLIM_REQUIRED="$rp6_required" ./rp6-slim-firmware.sh
 rm -f "$rp6_required"
