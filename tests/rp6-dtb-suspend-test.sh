@@ -80,6 +80,28 @@ for label in ("htr3212l", "htr3212r"):
     check(f"RP6 {label} is always-on",
           fdt(["-t", "x"], rp6, path, "always-on").returncode == 0)
 
+# Stick LED groups: the kernel's multicolor charge trigger fills a group's
+# intensities by position as red, green, blue, so the channels each group lists
+# must resolve to nodes whose color is RED, GREEN, BLUE (LED_COLOR_ID 1, 2, 3).
+phandles = {}
+for label in fdt(["-p"], rp6, "/__symbols__").stdout.split():
+    path = fdt(["-t", "s"], rp6, "/__symbols__", label).stdout.strip()
+    r = fdt(["-t", "u"], rp6, path, "phandle")
+    if r.returncode == 0:
+        phandles[int(r.stdout)] = path
+groups = [name for name in subnodes(rp6, "/") if name.startswith("multi-led")]
+if len(groups) != 8:
+    sys.exit(f"FAIL: expected 8 RP6 multi-led groups, found {len(groups)}: {groups}")
+names = {1: "RED", 2: "GREEN", 3: "BLUE"}
+for group in sorted(groups):
+    colors = []
+    for ph in fdt(["-t", "u"], rp6, f"/{group}", "leds").stdout.split():
+        node_path = phandles.get(int(ph))
+        color = fdt(["-t", "u"], rp6, node_path, "color").stdout.strip() if node_path else ""
+        colors.append(names.get(int(color), color) if color.isdigit() else "?")
+    check(f"RP6 {group} channels resolve to RED,GREEN,BLUE (got {','.join(colors)})",
+          colors == ["RED", "GREEN", "BLUE"])
+
 sys.exit(1 if fail else 0)
 PY
 echo "rp6-dtb-suspend-test: OK"
