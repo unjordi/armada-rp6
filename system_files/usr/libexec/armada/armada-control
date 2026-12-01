@@ -22,6 +22,18 @@ SOCKET = Path("/run/armada/control.sock")
 SESSION_SOCKET = Path(armada_perf.SESSION_SOCKET)
 ABL_VERSION_TOOL = "/usr/libexec/openabl-updater/abl-version"
 RGB_TOOL = "/usr/bin/armada-rgb"
+# Effects accepted by `armada-rgb set --effect`; brightness sync is
+# `linkBrightness` and combines with any of them.
+RGB_EFFECTS = ("static", "breathing", "color_cycle", "rainbow", "load", "battery", "screen_sync")
+RGB_SPEED_MIN = 1
+RGB_SPEED_MAX = 1000
+# LED-vs-screen factor for brightness sync, in percent (armada-rgb --sync-scale).
+RGB_SYNC_SCALE_MIN = 10
+RGB_SYNC_SCALE_MAX = 200
+# Charge indicator while asleep: opt-in and brightness, read directly by
+# 56-armada-rgb-suspend-charging.
+RGB_CHARGE_INDICATOR_CONFIG = Path("/etc/armada/rgb-charge-indicator.conf")
+RGB_CHARGE_INDICATOR_BRIGHTNESS_DEFAULT = 100
 ABL_PARTITIONS = (
     ("A", "/dev/disk/by-partlabel/abl_a"),
     ("B", "/dev/disk/by-partlabel/abl_b"),
@@ -184,7 +196,7 @@ def set_desktop_mode(mode: str):
     steamosctl("set-default-desktop-session", DESKTOP_SESSION_FOR_MODE[mode])
 
 def select_mem_sleep(mode):
-    if mode == "s2idle":
+    if mode in ("s2idle", "deep"):
         MEM_SLEEP_PATH.write_text(f"{mode}\n", encoding="utf-8")
 
 
@@ -428,7 +440,15 @@ def available_sleep_modes():
         }
     except OSError:
         advertised = set()
-    return {"fake"} | ({"s2idle"} & advertised)
+    modes = {"fake"} | ({"s2idle"} & advertised)
+    # Deep also needs the model validated (resolved by device-env).
+    if "deep" in advertised:
+        try:
+            if device_env().get("ARMADA_SUSPEND_DEEP_VALIDATED") == "1":
+                modes.add("deep")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return modes
 
 def action_get_desktop_mode(request):
     return {"value": get_desktop_mode()}
@@ -649,19 +669,47 @@ def run_rgb(command):
         environment.update(device_env())
     except (OSError, subprocess.SubprocessError):
         pass
-    output = subprocess.check_output(
-        [RGB_TOOL, *command], text=True, timeout=5, env=environment
-    )
-    config = json.loads(output)
+    try:
+        output = subprocess.check_output(
+            [RGB_TOOL, *command], text=True, timeout=5, stderr=subprocess.PIPE,
+            env=environment,
+        )
+    except FileNotFoundError:
+        raise RuntimeError("armada-rgb is not installed on this device")
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("RGB lighting service isn't responding (timed out)")
+    except subprocess.CalledProcessError as exc:
+        stderr = exc.stderr if isinstance(exc.stderr, str) else ""
+        detail = stderr.strip().splitlines()[-1] if stderr.strip() else ""
+        raise RuntimeError(
+            "RGB lighting service rejected the request"
+            + (f": {detail}" if detail else f" (exit {exc.returncode})")
+        )
+    try:
+        config = json.loads(output)
+    except json.JSONDecodeError:
+        raise RuntimeError("RGB lighting service returned an unexpected response")
     if not isinstance(config, dict):
         raise RuntimeError("invalid armada-rgb response")
     return config
 
 
+def with_device_sync_scale(config):
+    # The factor linked brightness uses while the user has not set one.
+    try:
+        output = subprocess.check_output(
+            [RGB_TOOL, "device-sync-scale"], text=True, timeout=5, stderr=subprocess.PIPE
+        )
+        scale = json.loads(output).get("deviceSyncScale")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        scale = None
+    return {**config, "deviceSyncScale": scale if isinstance(scale, int) else 100}
+
+
 def action_get_rgb(request):
     if not rgb_supported():
         return None
-    return run_rgb(["get"])
+    return with_device_sync_scale(run_rgb(["get"]))
 
 
 def action_set_rgb(request):
@@ -675,7 +723,10 @@ def action_set_rgb(request):
     # RGB settings payload.
     if not enabled and not any(
         key in request
-        for key in ("linkBrightness", "color", "saturation", "maxBrightness", "brightness")
+        for key in (
+            "linkBrightness", "color", "saturation", "maxBrightness", "brightness",
+            "effect", "speed", "syncScale",
+        )
     ):
         return run_rgb(["off"])
     link_brightness = request.get("linkBrightness")
@@ -729,7 +780,86 @@ def action_set_rgb(request):
     if saturation is not None:
         command.extend(["--saturation", str(saturation)])
     command.extend(["--brightness", str(brightness)])
-    return run_rgb(command)
+
+    effect = request.get("effect")
+    if effect is not None:
+        if effect not in RGB_EFFECTS:
+            raise ValueError("invalid RGB effect")
+        command += ["--effect", effect]
+
+    speed = request.get("speed")
+    if speed is not None:
+        valid_speed = (
+            isinstance(speed, int)
+            and not isinstance(speed, bool)
+            and RGB_SPEED_MIN <= speed <= RGB_SPEED_MAX
+        )
+        if not valid_speed:
+            raise ValueError("invalid RGB speed")
+        command += ["--speed", str(speed)]
+
+    sync_scale = request.get("syncScale")
+    if sync_scale is not None:
+        valid_scale = sync_scale == "default" or (
+            isinstance(sync_scale, int)
+            and not isinstance(sync_scale, bool)
+            and RGB_SYNC_SCALE_MIN <= sync_scale <= RGB_SYNC_SCALE_MAX
+        )
+        if not valid_scale:
+            raise ValueError("invalid RGB sync scale")
+        command += ["--sync-scale", str(sync_scale)]
+    return with_device_sync_scale(run_rgb(command))
+
+
+def rgb_charge_indicator_default():
+    try:
+        return device_env().get("ARMADA_SLEEP_CHARGE_LED") == "1"
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def read_rgb_charge_indicator():
+    state = {"enabled": rgb_charge_indicator_default(), "brightness": RGB_CHARGE_INDICATOR_BRIGHTNESS_DEFAULT}
+    try:
+        lines = RGB_CHARGE_INDICATOR_CONFIG.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return state
+    for line in lines:
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        key, value = key.strip(), value.strip()
+        if key == "enabled":
+            state["enabled"] = value == "1"
+        elif key == "brightness" and value.isdigit() and 1 <= int(value) <= 100:
+            state["brightness"] = int(value)
+    return state
+
+
+def write_rgb_charge_indicator(state):
+    # `enabled` is kept only while it differs from the device default.
+    enabled = "" if state["enabled"] == rgb_charge_indicator_default() else f"enabled={int(state['enabled'])}\n"
+    atomic_write(RGB_CHARGE_INDICATOR_CONFIG, f"{enabled}brightness={state['brightness']}\n")
+    return read_rgb_charge_indicator()
+
+
+def action_get_rgb_charge_indicator_enabled(request):
+    return read_rgb_charge_indicator()
+
+
+def action_set_rgb_charge_indicator_enabled(request):
+    enabled = request.get("enabled")
+    if not isinstance(enabled, bool):
+        raise ValueError("invalid charge indicator enabled state")
+    return write_rgb_charge_indicator({**read_rgb_charge_indicator(), "enabled": enabled})
+
+
+def action_set_rgb_charge_indicator_brightness(request):
+    brightness = request.get("brightness")
+    valid = isinstance(brightness, int) and not isinstance(brightness, bool) and 1 <= brightness <= 100
+    if not valid:
+        raise ValueError("invalid charge indicator brightness")
+    return write_rgb_charge_indicator({**read_rgb_charge_indicator(), "brightness": brightness})
 
 
 def action_inputplumber_intercept(request):
@@ -958,6 +1088,9 @@ ACTIONS = {
     "get_abl_version": action_get_abl_version,
     "get_rgb": action_get_rgb,
     "set_rgb": action_set_rgb,
+    "get_rgb_charge_indicator_enabled": action_get_rgb_charge_indicator_enabled,
+    "set_rgb_charge_indicator_enabled": action_set_rgb_charge_indicator_enabled,
+    "set_rgb_charge_indicator_brightness": action_set_rgb_charge_indicator_brightness,
     "get_ssh_enabled": action_get_ssh_enabled,
     "get_mtp_enabled": action_get_mtp_enabled,
     "inputplumber_intercept": action_inputplumber_intercept,

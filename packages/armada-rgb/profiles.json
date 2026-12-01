@@ -12,10 +12,28 @@
         "Retroid Pocket Flip2 Visionox",
         "Retroid Pocket Mini",
         "Retroid Pocket Mini V2",
-        "Retroid Pocket 6",
-        "Retroid Pocket 6 TOP-DPAD",
         "Retroid Pocket Nova"
       ],
+      "backend": {
+        "type": "multicolor",
+        "targets": [
+          "rgb:l1",
+          "rgb:l2",
+          "rgb:l3",
+          "rgb:l4",
+          "rgb:r1",
+          "rgb:r2",
+          "rgb:r3",
+          "rgb:r4"
+        ]
+      }
+    },
+    {
+      "models": [
+        "Retroid Pocket 6",
+        "Retroid Pocket 6 TOP-DPAD"
+      ],
+      "sync_scale": 0.88,
       "backend": {
         "type": "multicolor",
         "targets": [

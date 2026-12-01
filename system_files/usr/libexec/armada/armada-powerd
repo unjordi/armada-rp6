@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/armada")
 import armada_perf
-from armada_fan import FAN_DEFAULTS, discover_fan_hwmon, read_fan_settings
+from armada_fan import FAN_DEFAULTS, device_charging_pwm, discover_fan_hwmon, read_fan_settings
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
@@ -351,9 +351,13 @@ class ArmadaPower:
         fan_config = read_fan_settings(parser)
         fan_config["max_pwm"] = clamp(parser.getint("fan", "max_pwm"), fan_config["min_pwm"], 255)
         fan_config["pwm_quantum"] = clamp(parser.getint("fan", "pwm_quantum", fallback=1), 1, 255)
-        fan_config["charging_pwm"] = clamp(
-            parser.getint("fan", "charging_pwm", fallback=0), 0, fan_config["max_pwm"]
-        )
+        charging_pwm = parser.getint("fan", "charging_pwm", fallback=0)
+        user = configparser.ConfigParser()
+        if include_user and CONFIG_FILE.exists():
+            user.read(CONFIG_FILE)
+        if not user.has_option("fan", "charging_pwm"):
+            charging_pwm = device_charging_pwm(getattr(self, "env", None), charging_pwm)
+        fan_config["charging_pwm"] = clamp(charging_pwm, 0, fan_config["max_pwm"])
         for section in parser.sections():
             if not section.startswith("underclock."):
                 continue

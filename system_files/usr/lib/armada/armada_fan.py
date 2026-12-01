@@ -7,6 +7,13 @@ HWMON_ROOT = Path("/sys/class/hwmon")
 FAN_DEFAULTS = {"ramp_up": 36, "ramp_down": 6, "smoothing": 0.50, "min_pwm": 51}
 
 
+def device_charging_pwm(env, factory):
+    """Fan speed while charging asleep when the user has not set one: the
+    device's ARMADA_FAN_SLEEP_CHARGING_PWM, else the factory power config."""
+    value = str((env or {}).get("ARMADA_FAN_SLEEP_CHARGING_PWM", "")).strip()
+    return int(value) if value.isdigit() and int(value) <= 255 else factory
+
+
 def normalize_fan_setting(key, raw, *, clamp_values=False):
     minimum = 0 if key in ("min_pwm", "smoothing") else 1
     maximum = 0.99 if key == "smoothing" else 255

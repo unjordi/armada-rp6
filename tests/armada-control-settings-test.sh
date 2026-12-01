@@ -172,8 +172,15 @@ assert plugin_system.bottom_screen_active()
 assert plugin_system.set_bottom_screen_brightness(40) == 40
 
 plugin_system.MEM_SLEEP_PATH = control.MEM_SLEEP_PATH
-assert plugin_system.sleep_modes() == [
+validated = {"ARMADA_SUSPEND_DEEP_VALIDATED": "1"}
+control.device_env = lambda: {}
+assert plugin_system.sleep_modes({}) == [
     {"data": "s2idle", "label": "Native"},
+    {"data": "fake", "label": "Fake"},
+]
+assert plugin_system.sleep_modes(validated) == [
+    {"data": "s2idle", "label": "Native"},
+    {"data": "deep", "label": "Deep"},
     {"data": "fake", "label": "Fake"},
 ]
 
@@ -198,10 +205,22 @@ try:
 except RuntimeError:
     pass
 else:
-    raise AssertionError("retired deep sleep setting was accepted")
+    raise AssertionError("deep was accepted on a model not validated for deep")
+assert control.SLEEP_CONFIG.read_text() == (
+    "future_sleep_setting=keep\nsuspend_mode=fake\n"
+)
 
+control.device_env = lambda: dict(validated)
+assert control.action_set_sleep_mode({"value": "deep"}) == {"value": "deep"}
+assert control.MEM_SLEEP_PATH.read_text() == "deep\n"
+assert control.SLEEP_CONFIG.read_text() == (
+    "future_sleep_setting=keep\nsuspend_mode=deep\n"
+)
+assert not control.NM_IGNORE_SLEEP.exists()
+
+control.device_env = lambda: {}
 control.MEM_SLEEP_PATH.write_text("[deep]\n")
-assert plugin_system.sleep_modes() == [{"data": "fake", "label": "Fake"}]
+assert plugin_system.sleep_modes({}) == [{"data": "fake", "label": "Fake"}]
 try:
     control.action_set_sleep_mode({"value": "s2idle"})
 except RuntimeError:
@@ -241,6 +260,7 @@ device_env "AYN Odin 2" s2idle
 
 printf 'suspend_mode=deep\n' >"$WORK/sleep.conf"
 device_env "AYN Odin 2" s2idle
+device_env "Retroid Pocket 6" deep
 
 printf 'suspend_mode = s2idle\nsuspend_mode = fake\n' >"$WORK/sleep.conf"
 device_env "AYN Odin 2" fake
@@ -259,6 +279,7 @@ device_env "Retroid Pocket 5" fake
 
 printf 'suspend_mode=deep\n' >"$WORK/sleep.conf"
 device_env "AYN Odin 2" fake
+device_env "Retroid Pocket 6" deep
 
 : >"$WORK/mem_sleep"
 rm -f "$WORK/sleep.conf"
@@ -276,7 +297,18 @@ env ARMADA_DEVICE_ENV="$DEVICE_ENV" \
     "$DEVICE_QUIRKS" >/dev/null
 grep -x 's2idle' "$WORK/mem_sleep" >/dev/null
 [[ "$(cat "$WORK/sleep.conf")" == "future_sleep_setting=keep
-suspend_mode=s2idle" ]]
+suspend_mode=deep" ]]
+[[ ! -e "$WORK/ignore-sleep" ]]
+
+printf '[s2idle] deep\n' >"$WORK/mem_sleep"
+touch "$WORK/ignore-sleep"
+env ARMADA_DEVICE_ENV="$DEVICE_ENV" \
+    ARMADA_DEVICE_DIR="$ROOT/system_files/usr/lib/armada/devices" \
+    ARMADA_MODEL="Retroid Pocket 6" ARMADA_SLEEP_CONFIG="$WORK/sleep.conf" \
+    ARMADA_MEM_SLEEP_PATH="$WORK/mem_sleep" \
+    ARMADA_NM_IGNORE_SLEEP="$WORK/ignore-sleep" \
+    "$DEVICE_QUIRKS" >/dev/null
+grep -x 'deep' "$WORK/mem_sleep" >/dev/null
 [[ ! -e "$WORK/ignore-sleep" ]]
 
 printf '[s2idle] deep\n' >"$WORK/mem_sleep"
@@ -322,8 +354,9 @@ grep -x 'suspend' "$WORK/sleep-call" >/dev/null
 
 printf '[s2idle] deep\n' >"$WORK/mem_sleep"
 dispatch deep
-grep -x 'sleep' "$WORK/fake-sleep-call" >/dev/null
-[[ ! -e "$WORK/sleep-call" ]]
+grep -x 'deep' "$WORK/mem_sleep" >/dev/null
+grep -x 'suspend' "$WORK/sleep-call" >/dev/null
+[[ ! -e "$WORK/fake-sleep-call" ]]
 
 printf '[deep]\n' >"$WORK/mem_sleep"
 dispatch s2idle

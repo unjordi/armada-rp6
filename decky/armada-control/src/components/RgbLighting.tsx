@@ -1,9 +1,14 @@
+import { toaster } from "@decky/api";
 import { PanelSection } from "@decky/ui";
-import { getRgb, setRgb } from "../backend";
+import { useEffect, useState } from "react";
+import {
+  getRgb, getRgbChargeIndicator, setRgb, setRgbChargeIndicatorBrightness, setRgbChargeIndicatorEnabled,
+} from "../backend";
 import { t } from "../i18n";
-import type { RgbConfig } from "../types";
+import type { RgbChargeIndicator, RgbConfig } from "../types";
 import { SliderEdit, ToggleRow } from "./widgets";
 import { useDebouncedApply } from "../hooks/useDebouncedApply";
+import { effectiveSyncScale } from "../lib/rgbRequest";
 
 const UPDATE_INTERVAL_MS: number = 100;
 
@@ -52,12 +57,12 @@ export function RgbLighting({ config, setConfig }: {
   const update = useDebouncedApply<RgbConfig | null>(
     getRgb,
     setConfig,
-    async (next) => next ? setRgb(next.enabled, next.linkBrightness, next.color, next.saturation, next.maxBrightness, next.brightness) : null,
+    async (next) => next ? setRgb(next) : null,
     t("rgb.changeError"),
     UPDATE_INTERVAL_MS,
   );
 
-  return (
+  return <>
     <PanelSection title={t("rgb.title")}>
       <ToggleRow
         label={t("common.enabled")}
@@ -113,7 +118,53 @@ export function RgbLighting({ config, setConfig }: {
           wrapperClassName="armada-slider-field armada-rgb-saturation"
           onChange={(saturation: number) => update({ ...config, saturation })}
         />
+        {config.linkBrightness ? <SliderEdit
+          bottomSeparator="none"
+          label={t("rgb.syncScale")}
+          value={effectiveSyncScale(config)}
+          min={10}
+          max={200}
+          step={1}
+          renderValue={(value: number) => `${value}%`}
+          onChange={(syncScale: number) => update({ ...config, syncScale })}
+        /> : null}
       </> : null}
+    </PanelSection>
+    <ChargeIndicator />
+  </>;
+}
+
+function ChargeIndicator() {
+  const [state, setState] = useState<RgbChargeIndicator | null>(null);
+  useEffect(() => {
+    getRgbChargeIndicator().then(setState).catch((error: unknown) =>
+      toaster.toast({ title: t("rgb.chargeIndicatorLoadError"), body: String(error) }));
+  }, []);
+  const apply = (request: Promise<RgbChargeIndicator>) => request.then(setState).catch((error: unknown) =>
+    toaster.toast({ title: t("rgb.chargeIndicatorChangeError"), body: String(error) }));
+  if (!state) return null;
+  return (
+    <PanelSection title={t("rgb.chargeIndicator")}>
+      <ToggleRow
+        label={t("rgb.chargeIndicatorToggle")}
+        description={t("rgb.chargeIndicatorDescription")}
+        bottomSeparator={state.enabled ? "standard" : "none"}
+        value={state.enabled}
+        onChange={(enabled: boolean) => { void apply(setRgbChargeIndicatorEnabled(enabled)); }}
+      />
+      {state.enabled ? <SliderEdit
+        bottomSeparator="none"
+        label={t("rgb.chargeIndicatorBrightness")}
+        value={state.brightness}
+        min={1}
+        max={100}
+        step={1}
+        renderValue={(value: number) => `${value}%`}
+        onChange={(brightness: number) => {
+          setState({ ...state, brightness });
+          void apply(setRgbChargeIndicatorBrightness(brightness));
+        }}
+      /> : null}
     </PanelSection>
   );
 }

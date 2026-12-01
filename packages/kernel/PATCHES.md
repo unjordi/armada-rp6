@@ -332,6 +332,13 @@ no equivalent submission was found, or a permanent URL to the upstream submissio
 - `patches/0030-leds-Add-driver-for-HEROIC-HTR3212.patch`
   source: https://github.com/ROCKNIX/distribution/blob/bcf3b5bc574990b96543484575b06f912153a715/projects/ROCKNIX/devices/SM8750/patches/linux/0030-leds-Add-driver-for-HEROIC-HTR3212.patch
   upstream: unknown
+- `patches/0030a-leds-htr3212-retain-pattern-in-suspend.patch`
+  source: armada
+  upstream: local
+  notes: Adds a keep_alive attribute so the HTR3212 keeps its PWM pattern and its vdd enable through system suspend (charge indicator while asleep).
+- `dts/qcs8550-retroidpocket-rp6-leds.dts.patch`
+  source: armada
+  notes: RP6 stick LED groups list their channels in the controller's multi_index order (blue, green, red), and both HTR3212 controllers are always-on so the LED core does not blank them on suspend.
 - `patches/0061_leds-aw200xx-vdd-supply.patch`
   source: https://github.com/ROCKNIX/distribution/blob/807c74fc46c124891d8aa9b57a68533d38e9a6b2/projects/ROCKNIX/devices/SM8250/patches/linux/0061_leds-aw200xx-vdd-supply.patch
   upstream: unknown
@@ -515,6 +522,18 @@ no equivalent submission was found, or a permanent URL to the upstream submissio
 - `patches/0904-power-supply-qcom-battmgr-report-charge-threshold-set-failures.patch`
   source: armada
   upstream: local
+- `patches/0905-power-supply-qcom-battmgr-dont-hold-wakeup-source-on-routine-notifications.patch`
+  source: armada
+  upstream: local
+  notes: Registers the battmgr supplies without a wakeup source so routine telemetry no longer blocks suspend-to-RAM. Replaces 0504 (IPCC summary-irq mask), which also silenced the charger doorbell and stopped charging while asleep.
+- `patches/0906-power-supply-qcom-battmgr-wake-on-charger-attach-detach.patch`
+  source: armada
+  upstream: local
+  notes: Wakes the system only on a USB/wireless charger attach or detach.
+- `patches/0907-power-supply-qcom-battmgr-pause-notifications-during-system-suspend.patch`
+  source: armada
+  upstream: local
+  notes: Pauses battmgr firmware notifications across system suspend (on battery and while charging), so status pushes from the ADSP stop waking the device; plug/unplug still wake it.
 - `patches/0910-firmware-qcom-scm-allow-QSEECOM-on-OpenABL-s-platforms.patch`
   source: https://github.com/OpenHandheldCollective/OpenABL/blob/8f09253f8f93e7d9ff0b5baf3bda87976f0c54ac/Linux/0001-firmware-qcom-scm-allow-QSEECOM-on-OpenABL-s-platforms.patch
   upstream: unknown
@@ -786,6 +805,13 @@ no equivalent submission was found, or a permanent URL to the upstream submissio
 - `patches/0532-hwmon-pwm-fan-optionally-run-the-fan-while-charging-in-s2idle.patch`
   source: armada
   upstream: local
+- `patches/0532a-hwmon-pwm-fan-keep-the-charging-fan-speed-in-suspend-to-ram.patch`
+  source: armada
+  upstream: local
+  notes: Applies pwm1_sleep_charging in suspend-to-RAM too. The charger is checked once at suspend entry; the speed is held until resume. Needs the fan rail kept on in suspend (dts/qcs8550-retroidpocket-rp6-suspend-fan.dts.patch).
+- `dts/qcs8550-retroidpocket-rp6-suspend-fan.dts.patch`
+  source: armada
+  notes: Drops regulator-off-in-suspend from vdd_fan_5v0 on the RP6 so 0532a can keep the fan running while charging in suspend-to-RAM.
 - `patches/0540-arm64-signal-reapply-the-ssbs-policy-on-sigreturn.patch`
   source: armada
   upstream: local

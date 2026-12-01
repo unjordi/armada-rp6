@@ -30,6 +30,9 @@ struct DeviceProfile {
     backend: BackendProfile,
     #[serde(default)]
     correction: Option<ColorCorrection>,
+    /// LED-vs-screen brightness factor for sync-brightness, in (0, 2].
+    #[serde(default)]
+    sync_scale: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -54,16 +57,28 @@ enum ProfileSerialProtocol {
     PocketS2,
 }
 
-pub(crate) fn from_env() -> (PathBuf, LightingBackend) {
-    let config_path: PathBuf = env::var_os("ARMADA_RGB_CONFIG_PATH")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| CONFIG_PATH.into());
+fn profiles_and_model_paths() -> (PathBuf, PathBuf) {
     let model_path: PathBuf = env::var_os("ARMADA_RGB_MODEL_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|| MODEL_PATH.into());
     let profiles_path: PathBuf = env::var_os("ARMADA_RGB_PROFILES_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|| PROFILES_PATH.into());
+    (profiles_path, model_path)
+}
+
+/// The running model's `sync_scale` from profiles.json; `None` when the model
+/// has no profile, the profile sets none, or the catalog cannot be read.
+pub(crate) fn profile_sync_scale() -> Option<f64> {
+    let (profiles_path, model_path) = profiles_and_model_paths();
+    load_profile(&profiles_path, &model_path).ok()?.sync_scale
+}
+
+pub(crate) fn from_env() -> (PathBuf, LightingBackend) {
+    let config_path: PathBuf = env::var_os("ARMADA_RGB_CONFIG_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| CONFIG_PATH.into());
+    let (profiles_path, model_path) = profiles_and_model_paths();
     let sysfs_root: PathBuf = env::var_os("ARMADA_RGB_SYSFS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| SYSFS_ROOT.into());
@@ -76,12 +91,7 @@ pub(crate) fn from_env() -> (PathBuf, LightingBackend) {
     (config_path, backend)
 }
 
-fn load_backend(
-    profiles_path: &Path,
-    model_path: &Path,
-    root: PathBuf,
-    dev_root: PathBuf,
-) -> Result<LightingBackend> {
+fn load_profile(profiles_path: &Path, model_path: &Path) -> Result<DeviceProfile> {
     let input: String = fs::read_to_string(profiles_path)
         .with_context(|| format!("read RGB profiles from {}", profiles_path.display()))?;
     let catalog: ProfileCatalog = parse_catalog(&input)?;
@@ -98,6 +108,16 @@ fn load_backend(
         .into_iter()
         .find(|profile| profile.models.iter().any(|candidate| candidate == model))
         .with_context(|| format!("device model '{model}' has no RGB profile"))?;
+    Ok(profile)
+}
+
+fn load_backend(
+    profiles_path: &Path,
+    model_path: &Path,
+    root: PathBuf,
+    dev_root: PathBuf,
+) -> Result<LightingBackend> {
+    let profile: DeviceProfile = load_profile(profiles_path, model_path)?;
     profile
         .correction
         .as_ref()
@@ -150,6 +170,11 @@ fn parse_catalog(input: &str) -> Result<ProfileCatalog> {
                 bail!("duplicate RGB profile for device model '{model}'");
             }
         }
+        if let Some(scale) = profile.sync_scale {
+            if !(scale > 0.0 && scale <= 2.0) {
+                bail!("RGB profile sync_scale {scale} is not in (0, 2]");
+            }
+        }
     }
     Ok(catalog)
 }
@@ -185,6 +210,21 @@ mod tests {
                 .profiles
                 .iter()
                 .any(|profile| profile.models.iter().any(|candidate| candidate == model)));
+        }
+    }
+
+    #[test]
+    fn validates_sync_scale_range() {
+        let catalog = |scale: &str| {
+            format!(
+                r#"{{"version":1,"profiles":[{{"models":["test"],"sync_scale":{scale},"backend":{{"type":"multicolor","targets":["rgb:l1"]}}}}]}}"#
+            )
+        };
+        for good in ["0.88", "2"] {
+            assert!(parse_catalog(&catalog(good)).is_ok(), "{good}");
+        }
+        for bad in ["0", "-0.5", "2.5", "\"bright\""] {
+            assert!(parse_catalog(&catalog(bad)).is_err(), "{bad}");
         }
     }
 

@@ -18,6 +18,7 @@ SLEEP_LOG_DROPIN = Path("/etc/systemd/system/systemd-suspend.service.d/90-armada
 PANEL_CALIBRATION = "/usr/libexec/armada/panel-calibration"
 SLEEP_MODE_LABELS = {
     "s2idle": "Native",
+    "deep": "Deep",
     "fake": "Fake",
 }
 DESKTOP_MODE_LABELS = {
@@ -232,9 +233,11 @@ def desktop_modes():
     modes = ["desktop", "mobile"]
     return [{"data": mode, "label": DESKTOP_MODE_LABELS[mode]} for mode in modes]
 
-def sleep_modes():
+def sleep_modes(env=None):
+    env = device_env() if env is None else env
     advertised = {word.strip("[]") for word in read_text(MEM_SLEEP_PATH).split()}
-    modes = (["s2idle"] if "s2idle" in advertised else []) + ["fake"]
+    deep = "deep" in advertised and env.get("ARMADA_SUSPEND_DEEP_VALIDATED") == "1"
+    modes = (["s2idle"] if "s2idle" in advertised else []) + (["deep"] if deep else []) + ["fake"]
     return [{"data": mode, "label": SLEEP_MODE_LABELS[mode]} for mode in modes]
 
 

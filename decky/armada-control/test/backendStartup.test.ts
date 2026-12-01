@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadModule } from "./helpers/loadModule.ts";
+import * as rgbRequest from "../src/lib/rgbRequest.ts";
 import { configChanges } from "../src/lib/configPatch.ts";
 import * as saves from "../src/lib/configSaveQueue.ts";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -10,6 +11,7 @@ function setup() {
   const api = loadModule("backend.ts", {
     "./lib/configPatch": { configChanges },
     "./lib/configSaveQueue": saves,
+    "./lib/rgbRequest": rgbRequest,
     "@decky/api": { call: (name: string, ...args: unknown[]) => new Promise((resolve, reject) => { calls.push({ name, args, resolve, reject }); }) },
   });
   return { api, calls };

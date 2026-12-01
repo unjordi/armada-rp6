@@ -1,6 +1,6 @@
 from .calibration import calibration_metadata
 from .controller import CONTROLLER_TYPES, controller_type, inputplumber_targets
-from .fan_curves import charging_fan_supported
+from .fan_curves import charging_fan_supported, effective_charging_pwm
 from .power import factory_power_defaults, parse_power, resolve_limits
 from .rgb import rgb_supported
 from .steam import installed_games
@@ -82,7 +82,7 @@ def build_device_config(power=None):
         panel_supported = False
     return {
         "panelCalibrationSupported": panel_supported,
-        "chargingFanPwm": int(power["fan"].get("charging_pwm", 0)),
+        "chargingFanPwm": effective_charging_pwm(power),
         "chargingFanSupported": charging_fan_supported(),
     }
 
@@ -103,7 +103,7 @@ def build_experimental_config(env=None):
         "desktopMode": desktop_mode(),
         "desktopModes": desktop_modes(),
         "sleepMode": env.get("ARMADA_SUSPEND_MODE", "s2idle"),
-        "sleepModes": sleep_modes(),
+        "sleepModes": sleep_modes(env),
     }
 
 

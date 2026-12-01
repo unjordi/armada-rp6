@@ -106,6 +106,21 @@ impl Fixture {
         self.binary()
     }
 
+    /// A multicolor `rgb:l1` profile for "Test Device" with an optional
+    /// `sync_scale`.
+    fn synced_command(&self, sync_scale: Option<f64>) -> Command {
+        let mut profile = serde_json::json!({
+            "models": ["Test Device"],
+            "backend": {"type": "multicolor", "targets": ["rgb:l1"]},
+        });
+        if let Some(scale) = sync_scale {
+            profile["sync_scale"] = serde_json::json!(scale);
+        }
+        let catalog = serde_json::json!({"version": 1, "profiles": [profile]});
+        fs::write(&self.profiles, serde_json::to_vec(&catalog).unwrap()).unwrap();
+        self.binary()
+    }
+
     fn serial_command(&self) -> Command {
         self.serial_command_for("AYANEO Pocket MICRO 2")
     }
@@ -145,6 +160,7 @@ fn enabled(color: &str, brightness: u8) -> LightingConfig {
         color: color.into(),
         saturation: 100,
         correction: None,
+        ..LightingConfig::default()
     }
 }
 
@@ -658,6 +674,108 @@ fn cli_sets_gets_and_turns_off() {
 }
 
 #[test]
+fn sync_brightness_cli_toggle_persists_and_run_scales_on_top_of_static() {
+    let fixture: Fixture = Fixture::new();
+    fixture.target("rgb:l1", "blue green red", "255");
+    let run = |fixture: &Fixture| {
+        let mut command: Command = fixture.synced_command(Some(0.88));
+        let mut daemon = command.env("ARMADA_PRIMARY_BACKLIGHT", "panel").arg("run").spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let _ = daemon.kill();
+        let _ = daemon.wait();
+    };
+
+    let output = fixture.synced_command(Some(0.88))
+        .args(["set", "--color", "00FF00", "--brightness", "80"]).output().unwrap();
+    assert!(output.status.success());
+
+    let output = fixture.synced_command(Some(0.88)).args(["sync-brightness", "on"]).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let config: LightingConfig = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(config.link_brightness);
+    assert_eq!(config.max_brightness, 80, "the current brightness becomes the ceiling");
+    assert_eq!(config.color, "00FF00", "sync-brightness on must not touch color");
+    assert_eq!(config.effect, armada_rgb::Effect::Static, "must not touch effect either");
+
+    run(&fixture);
+    // Color untouched; brightness = scale(round(80 * 50% backlight * 0.88) = 35, 255).
+    assert_eq!(fixture.value("rgb:l1", "multi_intensity"), "0 255 0");
+    assert_eq!(fixture.value("rgb:l1", "brightness"), "89");
+
+    let output = fixture.synced_command(Some(0.88)).args(["sync-brightness", "off"]).output().unwrap();
+    assert!(output.status.success());
+    run(&fixture);
+    assert_eq!(fixture.value("rgb:l1", "brightness"), "204"); // scale(80, 255), unscaled
+}
+
+/// Runs the daemon briefly with a static 80% green, sync-brightness on and the
+/// fixture's 50% backlight; returns the brightness written to rgb:l1.
+/// `packaged_model` uses profiles.json for that model; `None` uses a test
+/// profile with `scale`.
+fn run_synced_static(scale: Option<f64>, packaged_model: Option<&str>) -> String {
+    let fixture: Fixture = Fixture::new();
+    for side in ["l", "r"] {
+        for index in 1..=4 {
+            fixture.target(&format!("rgb:{side}{index}"), "blue green red", "255");
+        }
+    }
+    let command = |fixture: &Fixture| match packaged_model {
+        Some(model) => {
+            fs::write(&fixture.model, format!("{model}\0")).unwrap();
+            fs::write(&fixture.profiles, include_bytes!("../profiles.json")).unwrap();
+            fixture.binary()
+        }
+        None => fixture.synced_command(scale),
+    };
+    for args in [
+        &["set", "--color", "00FF00", "--brightness", "80"][..],
+        &["sync-brightness", "on"][..],
+    ] {
+        let output = command(&fixture).args(args).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    }
+    let mut daemon = command(&fixture).env("ARMADA_PRIMARY_BACKLIGHT", "panel").arg("run").spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let _ = daemon.kill();
+    let _ = daemon.wait();
+    fixture.value("rgb:l1", "brightness")
+}
+
+#[test]
+fn sync_scale_comes_from_the_device_profile() {
+    // round(80 * 50% * 0.88) = 35 -> 89; round(80 * 50% * 0.5) = 20 -> 51.
+    assert_eq!(run_synced_static(Some(0.88), None), "89");
+    assert_eq!(run_synced_static(Some(0.5), None), "51");
+    // No sync_scale in the profile: factor 1.0, round(80 * 50%) = 40 -> 102.
+    assert_eq!(run_synced_static(None, None), "102");
+}
+
+#[test]
+fn device_sync_scale_reports_the_profile_factor() {
+    for (model, expected) in [("Retroid Pocket 6", 88), ("Retroid Pocket 5", 100), ("No Such Handheld", 100)] {
+        let fixture: Fixture = Fixture::new();
+        for side in ["l", "r"] {
+            for index in 1..=4 {
+                fixture.target(&format!("rgb:{side}{index}"), "blue green red", "255");
+            }
+        }
+        fs::write(&fixture.model, format!("{model}\0")).unwrap();
+        fs::write(&fixture.profiles, include_bytes!("../profiles.json")).unwrap();
+        let output = fixture.binary().arg("device-sync-scale").output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(value["deviceSyncScale"], expected, "{model}");
+    }
+}
+
+#[test]
+fn packaged_profiles_scale_the_rp6_and_not_its_siblings() {
+    assert_eq!(run_synced_static(None, Some("Retroid Pocket 6")), "89");
+    assert_eq!(run_synced_static(None, Some("Retroid Pocket 6 TOP-DPAD")), "89");
+    assert_eq!(run_synced_static(None, Some("Retroid Pocket 5")), "102");
+}
+
+#[test]
 fn cli_reports_profile_support() {
     let fixture: Fixture = Fixture::new();
     let output: std::process::Output = fixture
@@ -674,4 +792,38 @@ fn cli_reports_profile_support() {
         .output()
         .unwrap();
     assert!(!output.status.success());
+}
+
+#[test]
+fn set_only_saves_while_the_daemon_runs() {
+    let fixture: Fixture = Fixture::new();
+    let targets: Vec<String> = vec!["rgb:l1".to_string()];
+    fixture.target("rgb:l1", "red green blue", "255");
+    let pid_file: PathBuf = fixture.root.join("daemon.pid");
+    fs::write(&pid_file, format!("{}\n", std::process::id())).unwrap();
+    let controller: Controller = fixture.controller(&targets).with_daemon_pid_path(pid_file);
+
+    let saved: LightingConfig = controller.set(enabled("FF8000", 25)).unwrap();
+
+    assert_eq!(fixture.value("rgb:l1", "multi_intensity"), "unchanged");
+    assert_eq!(fixture.value("rgb:l1", "brightness"), "unchanged");
+    assert_eq!(controller.get().unwrap().color, saved.color);
+}
+
+#[test]
+fn set_paints_when_the_daemon_pid_is_stale_or_missing() {
+    let fixture: Fixture = Fixture::new();
+    let targets: Vec<String> = vec!["rgb:l1".to_string()];
+    fixture.target("rgb:l1", "red green blue", "255");
+    let pid_file: PathBuf = fixture.root.join("daemon.pid");
+    fs::write(&pid_file, "999999999\n").unwrap();
+    let controller: Controller = fixture.controller(&targets).with_daemon_pid_path(pid_file.clone());
+
+    controller.set(enabled("FF8000", 25)).unwrap();
+    assert_eq!(fixture.value("rgb:l1", "brightness"), "64");
+
+    fs::remove_file(&pid_file).unwrap();
+    fs::write(fixture.leds.join("rgb:l1/brightness"), "unchanged\n").unwrap();
+    controller.set(enabled("FF8000", 25)).unwrap();
+    assert_eq!(fixture.value("rgb:l1", "brightness"), "64");
 }

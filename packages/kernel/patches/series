@@ -118,6 +118,7 @@
 
 # ============== LED / RGB ==============
 0030-leds-Add-driver-for-HEROIC-HTR3212.patch
+0030a-leds-htr3212-retain-pattern-in-suspend.patch
 0061_leds-aw200xx-vdd-supply.patch
 
 # ============== PWM ==============
@@ -129,7 +130,9 @@
 v9_20260729_qualcomm_crypto_qce_runtime_pm_interconnect.patch
 v3_20261002_anandu_e_misc_fastrpc_fix_context_leak_and_hang_on_signal_interrupted_invoke.patch
 0569-soc-qcom-smp2p-reset-inbound-state-only-on-restart.patch
-0504-mailbox-qcom-ipcc-mask-summary-irq-for-suspend-to-ram.patch
+# 0504-mailbox-qcom-ipcc-mask-summary-irq-for-suspend-to-ram.patch
+#   Superseded by 0905/0906: masking the IPCC summary irq also silences the
+#   battmgr charger doorbell, so a device suspended to RAM stops charging.
 0505-msm_gem-lock-before-put_iova_spaces.patch
 0204-thermal-qcom-tsens-mask-lower-threshold-irqs-across-suspend.patch
 0510-soc-qcom-ice-unwind-clocks-on-resume-failure.patch
@@ -186,6 +189,9 @@ v9_20260801_sachin_garg_media_iris_cache_work_mode_in_iris_set_stage.patch
 0902-power-supply-qcom-battmgr-expose-charge-now.patch
 0903-power-supply-qcom-battmgr-expose-the-charge-current-limit.patch
 0904-power-supply-qcom-battmgr-report-charge-threshold-set-failures.patch
+0905-power-supply-qcom-battmgr-dont-hold-wakeup-source-on-routine-notifications.patch
+0906-power-supply-qcom-battmgr-wake-on-charger-attach-detach.patch
+0907-power-supply-qcom-battmgr-pause-notifications-during-system-suspend.patch
 0540-arm64-signal-reapply-the-ssbs-policy-on-sigreturn.patch
 
 # ============== SM8650 (AYANEO Pocket S2, KONKR Pocket FIT) ==============
@@ -273,6 +279,7 @@ v2_20260420_neil_armstrong_arm64_qcom_sm8650_misc_enhancements.patch
 0530-ASoC-qdsp6-release-AudioReach-graphs-across-system-suspend.patch
 0531-ASoC-qcom-sc8280xp-release-the-board-i2s-clock-across-system-suspend.patch
 0532-hwmon-pwm-fan-optionally-run-the-fan-while-charging-in-s2idle.patch
+0532a-hwmon-pwm-fan-keep-the-charging-fan-speed-in-suspend-to-ram.patch
 1021-wifi-ath12k-fix-single-pdev-frequency-ranges.patch
 1022-wifi-ath12k-split-WCN7860-scans-by-firmware-ranges.patch
 1023-wifi-ath12k-protect-TX-during-associated-range-scans.patch

@@ -2,7 +2,8 @@ import { call } from "@decky/api";
 import { configChanges } from "./lib/configPatch";
 import { waitForPendingSaves } from "./lib/configSaveQueue";
 import type { ConfigPatch } from "./lib/configPatch";
-import type { AboutConfig, CalibrationState, CompatAppliedState, ControllerConfig, CurvesState, DeviceConfig, ExperimentalConfig, FanCurve, FullConfig, GyroOrientation, InitialConfig, InstalledGame, PanelAttr, PanelCalibration, PanelRate, PanelStep, PowerProfile, ProfilesConfig, RgbConfig, SleepLogsStatus, Tweaks } from "./types";
+import type { AboutConfig, CalibrationState, CompatAppliedState, ControllerConfig, CurvesState, DeviceConfig, ExperimentalConfig, FanCurve, FullConfig, GyroOrientation, InitialConfig, InstalledGame, PanelAttr, PanelCalibration, PanelRate, PanelStep, PowerProfile, ProfilesConfig, RgbChargeIndicator, RgbConfig, SleepLogsStatus, Tweaks } from "./types";
+import { rgbSetArgs, type RgbSetArgs } from "./lib/rgbRequest";
 
 function shareStartupRead<T>(read: () => Promise<T>): () => Promise<T> {
   let pending: Promise<T> | undefined;
@@ -51,23 +52,13 @@ export const reapplyPerf = () => call<[], { pids?: number }>("reapply_perf");
 export const restartGameMode = () => call<[], boolean>("restart_game_mode");
 export const setControllerType = (value: string) => call<[string], string>("set_controller_type", value);
 export const getRgb = () => call<[], RgbConfig | null>("get_rgb");
-export const setRgb = (
-  enabled: boolean,
-  linkBrightness: boolean,
-  color: string,
-  saturation: number,
-  maxBrightness: number,
-  brightness: number,
-) =>
-  call<[boolean, boolean, string, number, number, number], RgbConfig>(
-    "set_rgb",
-    enabled,
-    linkBrightness,
-    color,
-    saturation,
-    maxBrightness,
-    brightness,
-  );
+export const setRgb = (config: RgbConfig) =>
+  call<RgbSetArgs, RgbConfig>("set_rgb", ...rgbSetArgs(config));
+export const getRgbChargeIndicator = () => call<[], RgbChargeIndicator>("get_rgb_charge_indicator");
+export const setRgbChargeIndicatorEnabled = (enabled: boolean) =>
+  call<[boolean], RgbChargeIndicator>("set_rgb_charge_indicator_enabled", enabled);
+export const setRgbChargeIndicatorBrightness = (brightness: number) =>
+  call<[number], RgbChargeIndicator>("set_rgb_charge_indicator_brightness", brightness);
 export const getControllerState = () => call<[], CalibrationState>("get_controller_state");
 export const startCalibrationRecording = () => call<[], CalibrationState>("start_calibration_recording");
 export const saveCalibration = () => call<[], CalibrationState>("save_calibration");

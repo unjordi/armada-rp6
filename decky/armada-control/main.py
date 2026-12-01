@@ -19,7 +19,13 @@ from armada_control.config import (
 )
 from armada_control.controller import set_controller_type
 from armada_control.power import save_power_config, save_power_profile
-from armada_control.rgb import get_rgb, set_rgb
+from armada_control.rgb import (
+    get_rgb,
+    get_rgb_charge_indicator,
+    set_rgb,
+    set_rgb_charge_indicator_brightness,
+    set_rgb_charge_indicator_enabled,
+)
 from armada_control.steam import compat_mapped_appids, installed_games
 from armada_control.system import (
     bottom_screen_active,
@@ -172,7 +178,10 @@ class Plugin:
     async def get_rgb(self):
         return await asyncio.to_thread(get_rgb)
 
-    async def set_rgb(self, enabled, link_brightness, color, saturation, max_brightness, brightness):
+    async def set_rgb(
+        self, enabled, link_brightness, color, saturation, max_brightness, brightness,
+        effect=None, speed=None, sync_scale=None,
+    ):
         return await asyncio.to_thread(
             set_rgb,
             enabled,
@@ -181,7 +190,19 @@ class Plugin:
             saturation,
             max_brightness,
             brightness,
+            effect,
+            speed,
+            sync_scale,
         )
+
+    async def get_rgb_charge_indicator(self):
+        return await asyncio.to_thread(get_rgb_charge_indicator)
+
+    async def set_rgb_charge_indicator_enabled(self, enabled):
+        return await asyncio.to_thread(set_rgb_charge_indicator_enabled, enabled)
+
+    async def set_rgb_charge_indicator_brightness(self, brightness):
+        return await asyncio.to_thread(set_rgb_charge_indicator_brightness, brightness)
 
     async def get_controller_state(self):
         return await asyncio.to_thread(controller_state)
