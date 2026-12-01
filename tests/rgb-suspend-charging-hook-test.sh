@@ -101,6 +101,7 @@ run_hook() { # $1=pre|post  $2=suspend|hibernate  [$3=rgb_tool override]
         ARMADA_RGB_SERVICE="armada-rgb.service" \
         ARMADA_RGB_DAEMON_MARKER="$marker" \
         ARMADA_RGB_WATCH_MARKER="${WMARKER:-$wmarker}" \
+        ARMADA_DEVICE_ENV="${DEVICE_ENV:-$tmp/no-device-env}" \
         ARMADA_RGB_CHARGE_INDICATOR_CONFIG="$indicator_config" \
         ARMADA_RGB_INDICATOR_LEDS="$LEDS_GLOB" \
         ARMADA_RGB_KEEPALIVE="$KA_GLOB" \
@@ -397,6 +398,27 @@ reset_nodes; set_indicator 1; set_charge Charging 60; set_user_wake; service_act
 RGB_GET_JSON="$unlinked" run_hook post suspend
 grep_absent "W2 post user wake: linked brightness off -> watcher stays off" "$sc_log" "^start armada-rgb-brightness-watch"
 chmod 755 "$tmp/ro"
+
+# D) Device default with no config file: device-env (this checkout's device
+#    confs) turns the indicator on for the RP6 only; the user's toggle wins.
+for model in "Retroid Pocket 6" "AYN Odin 2"; do
+    printf '#!/bin/bash\nARMADA_MODEL=%q ARMADA_DEVICE_DIR=%q ARMADA_MEM_SLEEP_PATH=/nonexistent ARMADA_SLEEP_CONFIG=/nonexistent exec %q\n' \
+        "$model" "$ROOT/system_files/usr/lib/armada/devices" "$ROOT/system_files/usr/libexec/armada/device-env" \
+        >"$tmp/denv-${model// /-}"
+    chmod +x "$tmp/denv-${model// /-}"
+done
+reset_nodes; clear_indicator; set_charge Charging 60; service_active
+DEVICE_ENV="$tmp/denv-Retroid-Pocket-6" run_hook pre suspend
+check "D RP6 no config: trigger armed" "$(triggers)" "$TRIGGER"
+check "D RP6 no config: amber seeded" "$(intensities)" "0 168 255"
+reset_nodes; clear_indicator; set_charge Charging 60; service_active
+DEVICE_ENV="$tmp/denv-AYN-Odin-2" run_hook pre suspend
+check "D other device no config: nothing armed" "$(triggers)" "none"
+grep_absent "D other device no config: daemon untouched" "$sc_log" "^stop "
+reset_nodes; set_indicator 0; set_charge Charging 60; service_active
+DEVICE_ENV="$tmp/denv-Retroid-Pocket-6" run_hook pre suspend
+check "D RP6 user turned it off: nothing armed" "$(triggers)" "none"
+set_indicator 1
 
 # Charge-indicator brightness (Armada Control slider): the seed paints at that
 # percent of max_brightness; no key or a bad value keeps the full 255.

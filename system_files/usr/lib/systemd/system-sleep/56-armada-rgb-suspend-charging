@@ -1,7 +1,7 @@
 #!/bin/bash
 # Show charge status on the stick RGB LEDs while the device sleeps.
-# Opt-in, default OFF (Armada Control -> RGB Lighting -> "Show charge status
-# while sleeping").
+# On by default where the device sets ARMADA_SLEEP_CHARGE_LED=1 (the RP6);
+# Armada Control's "Show charging status while asleep" overrides it.
 #
 # Coverage:
 #   * Put to sleep while charging: `pre` seeds amber (charging) / green (full)
@@ -50,23 +50,25 @@ trigger="${psy}-charging-orange-full-green"
 # rgb:r1..r4), and the keep_alive knob on each bound htr3212 controller.
 indicator_leds_glob=${ARMADA_RGB_INDICATOR_LEDS:-"$sysfs_root/class/leds/rgb:l? $sysfs_root/class/leds/rgb:r?"}
 proc_interrupts=${ARMADA_PROC_INTERRUPTS:-/proc/interrupts}
+device_env=${ARMADA_DEVICE_ENV:-/usr/libexec/armada/device-env}
 # Written by dark-resume-lib (suspend-dispatch) before each dark-resume round.
 pwrkey0_file=${ARMADA_DARK_RESUME_PWRKEY0:-/run/armada/dark-resume.pwrkey0}
 keep_alive_glob=${ARMADA_RGB_KEEPALIVE:-"$sysfs_root/bus/i2c/drivers/htr3212/*/keep_alive"}
 
 [[ "${2:-}" == suspend ]] || exit 0
 
-# Opt-in, default OFF (matches armada-control's own fallback: an absent,
-# unreadable or malformed file means disabled).
+# Without an `enabled` key the device default applies (ARMADA_SLEEP_CHARGE_LED).
 indicator_enabled() {
     local key value
-    [[ -r "$indicator_config" ]] || return 1
-    while IFS='=' read -r key value; do
-        if [[ "$key" == "enabled" ]]; then
-            [[ "$value" == "1" ]] && return 0 || return 1
-        fi
-    done <"$indicator_config"
-    return 1
+    if [[ -r "$indicator_config" ]]; then
+        while IFS='=' read -r key value; do
+            if [[ "$key" == "enabled" ]]; then
+                [[ "$value" == "1" ]] && return 0 || return 1
+            fi
+        done <"$indicator_config"
+    fi
+    value=$("$device_env" 2>/dev/null | sed -n 's/^ARMADA_SLEEP_CHARGE_LED=//p')
+    [[ "$value" == 1 ]]
 }
 
 # Percent of max_brightness for the charge colours (Armada Control slider, same

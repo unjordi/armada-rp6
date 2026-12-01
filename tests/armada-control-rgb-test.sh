@@ -248,6 +248,21 @@ except ValueError:
 else:
     raise AssertionError("non-bool charge indicator state was accepted")
 assert control.action_get_rgb_charge_indicator_enabled({}) == {"enabled": False, "brightness": 30}
+# Device default: with no file the RP6 (ARMADA_SLEEP_CHARGE_LED=1) is on and a
+# device without it is off; the user's toggle is stored only while it differs.
+saved_env = control.device_env
+control.RGB_CHARGE_INDICATOR_CONFIG.unlink()
+control.device_env = lambda: {"ARMADA_SLEEP_CHARGE_LED": "1"}
+assert control.action_get_rgb_charge_indicator_enabled({})["enabled"] is True
+assert control.action_set_rgb_charge_indicator_enabled({"enabled": False})["enabled"] is False
+assert "enabled=0" in control.RGB_CHARGE_INDICATOR_CONFIG.read_text().splitlines()
+assert control.action_set_rgb_charge_indicator_enabled({"enabled": True})["enabled"] is True
+assert not any(line.startswith("enabled=") for line in control.RGB_CHARGE_INDICATOR_CONFIG.read_text().splitlines())
+control.RGB_CHARGE_INDICATOR_CONFIG.unlink()
+control.device_env = lambda: {"ARMADA_SLEEP_CHARGE_LED": ""}
+assert control.action_get_rgb_charge_indicator_enabled({})["enabled"] is False
+control.device_env = saved_env
+
 # The socket dispatch table routes the plugin's calls to these actions.
 control.ACTIONS["set_rgb_charge_indicator_enabled"]({"enabled": True})
 control.ACTIONS["set_rgb_charge_indicator_brightness"]({"brightness": 30})
