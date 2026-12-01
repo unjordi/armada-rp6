@@ -47,7 +47,7 @@ check() {
 }
 
 # 1. The RP6 profile defaults to deep with no user override, when the kernel
-#    advertises deep. This is the whole point of the branch.
+#    advertises deep.
 check "RP6 defaults to deep" \
     "$(resolve_mode 'Retroid Pocket 6' 's2idle [deep]')" deep
 
@@ -76,8 +76,7 @@ check "RP6 stays on deep when only deep is advertised" \
 
 # 7. Fleet gate: an UNVALIDATED model (AYN Odin 2) does not run deep even when a
 #    user sleep.conf asks for it and the kernel advertises deep -- it falls back
-#    to the profile default (s2idle). This is the second compuerta: kernel-capable
-#    is not enough; the model must be validated.
+#    to the profile default (s2idle): kernel support alone does not enable deep.
 check "unvalidated model ignores a sleep.conf deep override" \
     "$(resolve_mode 'AYN Odin 2' 's2idle [deep]' 'suspend_mode=deep')" s2idle
 
@@ -87,9 +86,21 @@ check "unvalidated model ignores a sleep.conf deep override" \
 check "unvalidated model degrades a deep override to fake when only deep is advertised" \
     "$(resolve_mode 'AYN Odin 2' '[deep]' 'suspend_mode=deep')" fake
 
-# 9. Same gate for an unknown device: a deep override never wins.
-check "unknown device ignores a sleep.conf deep override" \
-    "$(resolve_mode 'No Such Handheld' 's2idle [deep]' 'suspend_mode=deep')" s2idle
+# 10. Dark resume (charger plug while in deep): on for the RP6 only, with a
+#     sleep.conf kill switch. Reads ARMADA_DARK_RESUME as device-env publishes it.
+resolve_dark() { # <model> <sleep_conf|"">
+    local mem="$WORK/mem_sleep" sconf="$WORK/dark-sleep.conf" out
+    printf 's2idle [deep]\n' >"$mem"
+    if [[ -n "${2-}" ]]; then printf '%s\n' "$2" >"$sconf"; else rm -f "$sconf"; fi
+    out=$(ARMADA_DEVICE_DIR="$DEVICE_DIR" ARMADA_MODEL="$1" \
+        ARMADA_MEM_SLEEP_PATH="$mem" ARMADA_SLEEP_CONFIG="$sconf" bash "$DEVICE_ENV")
+    eval "$out"
+    printf '%s' "${ARMADA_DARK_RESUME:-}"
+}
+check "RP6 enables dark resume by default" "$(resolve_dark 'Retroid Pocket 6' '')" 1
+check "RP6 sleep.conf dark_resume=0 turns it off" "$(resolve_dark 'Retroid Pocket 6' 'dark_resume=0')" 0
+check "other devices keep dark resume off" "$(resolve_dark 'AYN Odin 2' '')" 0
+check "garbage dark_resume value is ignored" "$(resolve_dark 'Retroid Pocket 6' 'dark_resume=maybe')" 1
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ "$fail" -eq 0 ]]

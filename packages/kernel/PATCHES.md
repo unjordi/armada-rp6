@@ -515,6 +515,18 @@ no equivalent submission was found, or a permanent URL to the upstream submissio
 - `patches/0904-power-supply-qcom-battmgr-report-charge-threshold-set-failures.patch`
   source: armada
   upstream: local
+- `patches/0905-power-supply-qcom-battmgr-dont-hold-wakeup-source-on-routine-notifications.patch`
+  source: armada
+  upstream: local
+  notes: Registers the battmgr supplies without a wakeup source so routine telemetry no longer blocks suspend-to-RAM. Replaces 0504 (IPCC summary-irq mask), which also silenced the charger doorbell and stopped charging while asleep.
+- `patches/0906-power-supply-qcom-battmgr-wake-on-charger-attach-detach.patch`
+  source: armada
+  upstream: local
+  notes: Wakes the system only on a USB/wireless charger attach or detach.
+- `patches/0907-power-supply-qcom-battmgr-pause-notifications-during-system-suspend.patch`
+  source: armada
+  upstream: local
+  notes: Pauses battmgr firmware notifications across system suspend (on battery and while charging), so status pushes from the ADSP stop waking the device; plug/unplug still wake it.
 - `patches/0910-firmware-qcom-scm-allow-QSEECOM-on-OpenABL-s-platforms.patch`
   source: https://github.com/OpenHandheldCollective/OpenABL/blob/8f09253f8f93e7d9ff0b5baf3bda87976f0c54ac/Linux/0001-firmware-qcom-scm-allow-QSEECOM-on-OpenABL-s-platforms.patch
   upstream: unknown

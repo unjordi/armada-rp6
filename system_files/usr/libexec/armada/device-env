@@ -74,6 +74,9 @@ if [[ -r "$sleep_config" ]]; then
                 ARMADA_SUSPEND_MODE=$profile_suspend_mode
             fi
         fi
+        if [[ "$line" =~ ^[[:space:]]*dark_resume[[:space:]]*=[[:space:]]*([01])[[:space:]]*$ ]]; then
+            ARMADA_DARK_RESUME=${BASH_REMATCH[1]}
+        fi
     done <"$sleep_config"
 fi
 # Deep needs both the kernel (checked below) and a validated model; an
@@ -144,6 +147,7 @@ vars=(
     ARMADA_SUSPEND_MODE
     ARMADA_SUSPEND_DEEP_VALIDATED
     ARMADA_SYNC_SUSPEND
+    ARMADA_DARK_RESUME
     ARMADA_PRIMARY_CONNECTOR
     ARMADA_PRIMARY_BACKLIGHT
     ARMADA_BACKLIGHT_GAMMA
