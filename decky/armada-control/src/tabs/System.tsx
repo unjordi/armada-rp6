@@ -2,7 +2,7 @@ import { toaster } from "@decky/api";
 import { PanelSection } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { getConfig, getDeviceConfig, setSleepMode as applySleepMode, setChargingFanPwm as applyChargingFanPwm } from "../backend";
+import { getConfig, getDeviceConfig, setSleepMode as applySleepMode, setChargingFanPwm as applyChargingFanPwm, setBatteryFanFloor as applyBatteryFanFloor } from "../backend";
 import { ConfigSection } from "../components/ConfigSection";
 import type { ConfigSectionState } from "../hooks/useConfigSection";
 import { hasDeviceConfig, hasExperimentalConfig } from "../lib/configSections";
@@ -16,6 +16,7 @@ import { percentToPwm, pwmToPercent } from "../lib/fanCurve";
 import type { Config } from "../types";
 
 const saveSleepMode = createConfigMutation("sleepMode", applySleepMode, { read: getConfig });
+const saveBatteryFanFloor = createConfigMutation("batteryFanFloor", applyBatteryFanFloor, { read: getDeviceConfig });
 
 export function System({ config, setConfig, deviceState }: {
   config: Config;
@@ -84,6 +85,13 @@ export function System({ config, setConfig, deviceState }: {
             bottomSeparator="none"
             min={0} max={100} step={1}
             onChange={(value) => setChargingFanPwm(percentToPwm(value))}
+          />
+          <ToggleRow
+            label={t("settings.batteryFanFloor")}
+            description={t("settings.batteryFanFloorDescription")}
+            bottomSeparator="none"
+            value={device.batteryFanFloor}
+            onChange={(enabled: boolean) => saveBatteryFanFloor(config, setConfig, enabled, error => toaster.toast({ title: t("settings.batteryFanFloorError"), body: String(error) }))}
           />
         </PanelSection>}
       </>}

@@ -1,6 +1,6 @@
 from .calibration import calibration_metadata
 from .controller import CONTROLLER_TYPES, controller_type, inputplumber_targets
-from .fan_curves import charging_fan_supported, effective_charging_pwm
+from .fan_curves import charging_fan_supported, effective_battery_floor, effective_charging_pwm
 from .power import factory_power_defaults, parse_power, resolve_limits
 from .rgb import rgb_supported
 from .steam import installed_games
@@ -83,6 +83,7 @@ def build_device_config(power=None):
     return {
         "panelCalibrationSupported": panel_supported,
         "chargingFanPwm": effective_charging_pwm(power),
+        "batteryFanFloor": effective_battery_floor(),
         "chargingFanSupported": charging_fan_supported(),
     }
 

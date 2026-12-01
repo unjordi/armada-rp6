@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/armada")
 import armada_perf
-from armada_fan import FAN_DEFAULTS, device_charging_pwm, discover_fan_hwmon, read_fan_settings
+from armada_fan import FAN_DEFAULTS, device_battery_floor, device_charging_pwm, discover_fan_hwmon, read_fan_settings
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
@@ -33,6 +33,7 @@ STATE_FILE = Path("/var/lib/armada/powerd.state")
 FACTORY_CONFIG_FILE = Path("/usr/share/armada/power-profiles.conf")
 CONFIG_FILE = Path("/etc/armada/power-profiles.conf")
 FAN_SAFE_PWM = 128
+BATTERY_SUPPLY = Path("/sys/class/power_supply/battery")
 
 
 def normalize_profile(profile):
@@ -358,6 +359,10 @@ class ArmadaPower:
         if not user.has_option("fan", "charging_pwm"):
             charging_pwm = device_charging_pwm(getattr(self, "env", None), charging_pwm)
         fan_config["charging_pwm"] = clamp(charging_pwm, 0, fan_config["max_pwm"])
+        battery_floor = parser.getboolean("fan", "battery_floor", fallback=False)
+        if not user.has_option("fan", "battery_floor"):
+            battery_floor = device_battery_floor(getattr(self, "env", None), battery_floor)
+        fan_config["battery_floor"] = battery_floor
         for section in parser.sections():
             if not section.startswith("underclock."):
                 continue
@@ -386,7 +391,14 @@ class ArmadaPower:
                 continue
             curve = parse_fan_curve(parser.get(section, "curve", fallback=""))
             if curve:
-                fan_curves[parts[1]] = {"curve": curve, **read_fan_settings(parser, section, fan_config)}
+                fan_curves[parts[1]] = {
+                    "curve": curve,
+                    **read_fan_settings(parser, section, fan_config),
+                    "battery_curve": sorted(parse_fan_curve(parser.get(section, "battery_curve", fallback=""))),
+                    "battery_charging_boost": clamp(
+                        parser.getint(section, "battery_charging_boost", fallback=0), 0, 255
+                    ),
+                }
         if not fan_curves:
             raise ValueError("missing fan curves")
         for profile in PROFILES:
@@ -938,6 +950,37 @@ class ArmadaPower:
         if path and path.exists():
             write_text(path, self.fan_config["charging_pwm"])
 
+    def battery_floor_pwm(self):
+        """Fan floor from the battery temperature, from the active fan curve's
+        battery_curve (moderate's when it has none); 0 when off or cool."""
+        if not self.fan_config.get("battery_floor"):
+            return 0
+        name = self.profile_settings()["fan_curve"]
+        named = self.fan_curves.get(name) if isinstance(name, str) else None
+        if not named or not named.get("battery_curve"):
+            named = self.fan_curves.get("moderate")
+        curve = named.get("battery_curve") if named else None
+        raw = read_text(BATTERY_SUPPLY / "temp")
+        if not curve or not raw.lstrip("-").isdigit():
+            return 0
+        temp = int(raw) / 10
+        if temp <= curve[0][0]:
+            pwm = curve[0][1]
+        elif temp >= curve[-1][0]:
+            pwm = curve[-1][1]
+        else:
+            pwm = curve[-1][1]
+            for (low_temp, low_pwm), (high_temp, high_pwm) in zip(curve, curve[1:]):
+                if low_temp <= temp <= high_temp:
+                    span = high_temp - low_temp
+                    pwm = high_pwm if not span else low_pwm + (high_pwm - low_pwm) * (temp - low_temp) / span
+                    break
+        if pwm <= 0:
+            return 0
+        if read_text(BATTERY_SUPPLY / "status") == "Charging":
+            pwm += named["battery_charging_boost"]
+        return self.quantize_pwm(pwm)
+
     def charging_floor(self, target):
         floor = self.fan_config["charging_pwm"]
         return max(target, floor) if floor and external_power_online() else target
@@ -965,7 +1008,8 @@ class ArmadaPower:
                     target = self.target_pwm(int(self.smoothed_temp))
                 else:
                     target = FAN_SAFE_PWM
-                target = clamp(self.charging_floor(target), settings["min_pwm"], settings["max_pwm"])
+                target = max(self.charging_floor(target), self.battery_floor_pwm())
+                target = clamp(target, settings["min_pwm"], settings["max_pwm"])
                 if target > self.last_pwm:
                     next_pwm = min(target, self.last_pwm + settings["ramp_up"])
                 else:

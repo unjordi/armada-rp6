@@ -27,7 +27,7 @@ INITIAL_KEYS = {
 }
 PROFILES_KEYS = {"power", "powerDefaults", "freqLimits"}
 CONTROLLER_KEYS = {"controllerType", "controllerTypes", "calibratedAt", "hasCalibration", "gyro"}
-DEVICE_KEYS = {"panelCalibrationSupported", "chargingFanPwm", "chargingFanSupported"}
+DEVICE_KEYS = {"panelCalibrationSupported", "chargingFanPwm", "chargingFanSupported", "batteryFanFloor"}
 EXPERIMENTAL_KEYS = {
     "bottomScreenSupported", "bottomScreenEnabled", "bottomScreenBrightnessSupported",
     "bottomScreenActive", "bottomScreenBrightness",

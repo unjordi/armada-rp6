@@ -66,6 +66,7 @@ export const resetCalibration = () => call<[], CalibrationState>("reset_calibrat
 export const beginCalibrationSession = (token: string) => call<[string], boolean>("begin_calibration_session", token);
 export const endCalibrationSession = (token: string) => call<[string], boolean>("end_calibration_session", token);
 export const setChargingFanPwm = (pwm: number) => call<[number], number>("set_charging_fan_pwm", pwm);
+export const setBatteryFanFloor = (enabled: boolean) => call<[boolean], boolean>("set_battery_fan_floor", enabled);
 export const getFansState = () => call<[], CurvesState>("get_fans_state");
 export const saveFanCurves = (changes: Record<string, FanCurve>, deleted: string[] = []) =>
   call<[Record<string, FanCurve>, string[]], CurvesState>("save_fan_curves", changes, deleted);
