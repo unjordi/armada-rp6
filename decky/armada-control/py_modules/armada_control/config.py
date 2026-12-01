@@ -103,7 +103,7 @@ def build_experimental_config(env=None):
         "desktopMode": desktop_mode(),
         "desktopModes": desktop_modes(),
         "sleepMode": env.get("ARMADA_SUSPEND_MODE", "s2idle"),
-        "sleepModes": sleep_modes(),
+        "sleepModes": sleep_modes(env),
     }
 
 

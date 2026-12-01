@@ -184,7 +184,7 @@ def set_desktop_mode(mode: str):
     steamosctl("set-default-desktop-session", DESKTOP_SESSION_FOR_MODE[mode])
 
 def select_mem_sleep(mode):
-    if mode == "s2idle":
+    if mode in ("s2idle", "deep"):
         MEM_SLEEP_PATH.write_text(f"{mode}\n", encoding="utf-8")
 
 
@@ -428,7 +428,15 @@ def available_sleep_modes():
         }
     except OSError:
         advertised = set()
-    return {"fake"} | ({"s2idle"} & advertised)
+    modes = {"fake"} | ({"s2idle"} & advertised)
+    # Deep also needs the model validated (resolved by device-env).
+    if "deep" in advertised:
+        try:
+            if device_env().get("ARMADA_SUSPEND_DEEP_VALIDATED") == "1":
+                modes.add("deep")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return modes
 
 def action_get_desktop_mode(request):
     return {"value": get_desktop_mode()}

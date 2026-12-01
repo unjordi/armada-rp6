@@ -11,7 +11,7 @@ if [[ "$mode" == "fake" ]]; then
     exec "$fake_suspend" sleep
 fi
 
-if [[ "$mode" != "s2idle" ]]; then
+if [[ "$mode" != "s2idle" && "$mode" != "deep" ]]; then
     echo "suspend-dispatch: invalid sleep mode $mode; using fake suspend" >&2
     exec "$fake_suspend" sleep
 fi
