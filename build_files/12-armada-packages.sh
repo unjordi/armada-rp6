@@ -4,6 +4,10 @@ set -euxo pipefail
 # Someone needs to comment what this is and why it exists
 mkdir -p /usr/share/armada
 cp -a /packages/mesa/turnip /usr/share/armada/turnip
+# Mesa for Flatpak apps (GL.host extension, see armada-flatpak-drivers.conf). They see
+# only this tree, so Turnip is hard-linked in: the same files, no copy.
+cp -a /packages/mesa/flatpak-gl /usr/share/armada/flatpak-mesa
+cp -al /usr/share/armada/turnip /usr/share/armada/flatpak-mesa/turnip
 
 # Is this still needed? If so, can we make it an rpm. This is messy
 install -Dpm 0755 /packages/extest/libextest.so /usr/lib/extest/libextest.so
@@ -50,10 +54,6 @@ pkgs=(
     /packages/kwin/kwin-common-[0-9]*.rpm
     /packages/kwin/kwin-libs-[0-9]*.rpm
 
-    # Plasma Mobile rebuilt from the Fedora SRPM (no patches since Plasma 6.8 includes the input-region fix).
-    /packages/plasma-mobile/plasma-mobile-[0-9]*.rpm
-    /packages/plasma-mobile/plasma-lookandfeel-fedora-mobile-[0-9]*.rpm
-
     # PowerDevil's KWin backend treats 0 as safe; reserve 5% for internal panels.
     /packages/powerdevil/powerdevil-*.fc44.armada.*.rpm
 
@@ -82,6 +82,9 @@ pkgs=(
     # Patched hexagonrpc: sns_registry for the Portal's sensors PD
     /packages/hexagonrpc/hexagonrpc-[0-9]*.rpm
 
+    # VA-API over the iris video decoder, also into GL.host for Flatpak apps
+    /packages/qcom-va-driver/qcom-va-driver-[0-9]*.rpm
+
     # FEX Emu for emulating x86_64 applications
     /packages/fex/fex-emu-*.rpm
     /packages/fex-rootfs-archlinux/*.rpm
@@ -91,3 +94,11 @@ pkgs=(
 )
 
 dnf5 -y install --setopt=install_weak_deps=False "${pkgs[@]}"
+
+# A stale rebuilt kwin/powerdevil downgrades part of Plasma and KWin fails to start.
+plasma_ver=$(rpm -q --qf '%{VERSION}' kglobalacceld)
+for pkg in kwin powerdevil; do
+    ver=$(rpm -q --qf '%{VERSION}' "$pkg")
+    [ "$ver" = "$plasma_ver" ] \
+        || { echo "ERROR: $pkg $ver does not match Plasma $plasma_ver; rebase packages/$pkg"; exit 1; }
+done
