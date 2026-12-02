@@ -376,6 +376,66 @@ class FanProfilesTest(unittest.TestCase):
         self.assertTrue(self.user_charging_pwm_set())
         self.assertEqual(self.sleep_charging_written(odin2), "51")
 
+    def awake_pwm(self, env, battery_temp_c, status="Discharging", external_power=False,
+                  charging_pwm=None, cpu_temp=30, profile=None):
+        # Runs the awake fan loop until the ramp settles and returns what pwm1 holds.
+        supply = Path(self.work.name) / "battery"
+        supply.mkdir(exist_ok=True)
+        (supply / "temp").write_text(f"{int(battery_temp_c * 10)}\n")
+        (supply / "status").write_text(f"{status}\n")
+        daemon = self.daemon(env)
+        if charging_pwm is not None:
+            daemon.fan_config["charging_pwm"] = charging_pwm
+        if profile:
+            daemon.profile = profile
+        daemon.read_temp = lambda: cpu_temp
+        daemon.last_pwm = 51
+        with patch.object(powerd, "BATTERY_SUPPLY", supply, create=True), \
+                patch.object(powerd, "external_power_online", lambda: external_power):
+            for _ in range(20):
+                daemon.fan_tick()
+        return int(daemon.fan_pwm.read_text())
+
+    def test_battery_temperature_raises_the_fan_above_the_cpu_curve(self):
+        rp6 = self.device_env("Retroid Pocket 6")
+        cool = self.awake_pwm(rp6, 30)
+        self.assertEqual(cool, self.daemon(rp6).target_pwm(30))
+        self.assertEqual(self.awake_pwm(rp6, 45), 152)   # moderate battery_curve 45:150
+        self.assertEqual(self.awake_pwm(rp6, 47), 255)
+        # Another device keeps the CPU/GPU curve alone.
+        odin2 = self.device_env("AYN Odin 2")
+        self.assertEqual(self.awake_pwm(odin2, 45), cool)
+        # The user turning it off on the RP6 wins.
+        self.user.write_text("[fan]\nbattery_floor=0\n")
+        self.assertEqual(self.awake_pwm(rp6, 45), cool)
+
+    def test_battery_and_charging_floors_combine_as_maximum(self):
+        rp6 = self.device_env("Retroid Pocket 6")
+        # Battery warm but floor below the charging floor: the charging floor wins.
+        self.assertEqual(self.awake_pwm(rp6, 41, "Charging", True, charging_pwm=120), 120)
+        # Hotter battery (150 + 16 charging boost): the battery floor wins.
+        self.assertEqual(self.awake_pwm(rp6, 45, "Charging", True, charging_pwm=120), 168)
+
+    def test_battery_floor_follows_the_profile_fan_curve(self):
+        rp6 = self.device_env("Retroid Pocket 6")
+        self.assertEqual(self.awake_pwm(rp6, 44), 112)                         # moderate 44:110
+        self.assertEqual(self.awake_pwm(rp6, 44, profile="performance"), 216)  # aggressive 44:216
+
+    def test_battery_floor_toggle_reaches_the_fan_and_follows_the_device_default(self):
+        rp6, odin2 = self.device_env("Retroid Pocket 6"), self.device_env("AYN Odin 2")
+        cool = self.awake_pwm(rp6, 30)
+        with patch("armada_control.system.device_env", return_value=rp6):
+            self.assertTrue(fan_curves.effective_battery_floor())
+            fan_curves.save_battery_floor(False)
+            self.assertFalse(fan_curves.effective_battery_floor())
+        self.assertEqual(self.awake_pwm(rp6, 45), cool)
+        with patch("armada_control.system.device_env", return_value=rp6):
+            fan_curves.save_battery_floor(True)
+        self.assertEqual(self.awake_pwm(rp6, 45), 152)
+        # Back on the device default, the choice follows the device.
+        with patch("armada_control.system.device_env", return_value=odin2):
+            self.assertFalse(fan_curves.effective_battery_floor())
+
     def test_suspend_charging_and_missing_sensor_safety(self):
         fan_curves.save_all({"moderate": self.curve(curve="0:0,90:255", min_pwm=60)})
         daemon = self.daemon()

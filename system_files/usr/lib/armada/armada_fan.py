@@ -7,6 +7,13 @@ HWMON_ROOT = Path("/sys/class/hwmon")
 FAN_DEFAULTS = {"ramp_up": 36, "ramp_down": 6, "smoothing": 0.50, "min_pwm": 51}
 
 
+def device_battery_floor(env, factory):
+    """Whether the battery-temperature fan floor runs when the user has not
+    chosen: the device's ARMADA_FAN_BATTERY_FLOOR, else the factory config."""
+    value = str((env or {}).get("ARMADA_FAN_BATTERY_FLOOR", "")).strip()
+    return value == "1" if value in ("0", "1") else factory
+
+
 def device_charging_pwm(env, factory):
     """Fan speed while charging asleep when the user has not set one: the
     device's ARMADA_FAN_SLEEP_CHARGING_PWM, else the factory power config."""

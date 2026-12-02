@@ -52,7 +52,7 @@ from armada_control.system import (
     set_swipe_gestures_enabled,
 )
 from armada_control.tweaks import load_compat_applied, patch_tweaks, save_compat_applied, save_tweaks
-from armada_control.fan_curves import get_state as get_fans_state, save_all as save_fan_curves, save_charging_pwm
+from armada_control.fan_curves import get_state as get_fans_state, save_all as save_fan_curves, save_charging_pwm, save_battery_floor
 from armada_control.fan_sensors import get_current_temp
 
 
@@ -227,6 +227,9 @@ class Plugin:
 
     async def save_fan_curves(self, fan_curves, deleted=None):
         return await asyncio.to_thread(save_fan_curves, fan_curves, deleted)
+
+    async def set_battery_fan_floor(self, enabled):
+        return await asyncio.to_thread(save_battery_floor, enabled)
 
     async def set_charging_fan_pwm(self, pwm):
         return await asyncio.to_thread(save_charging_pwm, pwm)

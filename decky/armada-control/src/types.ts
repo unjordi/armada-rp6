@@ -208,6 +208,7 @@ export interface DeviceConfig {
   panelCalibrationSupported: boolean;
   chargingFanSupported: boolean;
   chargingFanPwm: number;
+  batteryFanFloor: boolean;
 }
 
 export interface ExperimentalConfig {

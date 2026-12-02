@@ -10,7 +10,7 @@ from .power_config import FACTORY_POWER_CONFIG, POWER_CONFIG, POWER_CONFIG_LOCK,
 
 sys.path.insert(0, os.environ.get("ARMADA_GAME_TWEAKS_LIB", "/usr/lib/armada"))
 from armada_fan import (
-    FAN_DEFAULTS, device_charging_pwm, discover_fan_hwmon, normalize_fan_settings, read_fan_settings,
+    FAN_DEFAULTS, device_battery_floor, device_charging_pwm, discover_fan_hwmon, normalize_fan_settings, read_fan_settings,
 )
 
 # Profile armada-powerd is actually running (may differ from [general] default_profile).
@@ -238,6 +238,35 @@ def effective_charging_pwm(power):
     if _read(POWER_CONFIG).has_option("fan", "charging_pwm"):
         return merged
     return default_charging_pwm(merged)
+
+
+def default_battery_floor():
+    from .system import device_env
+
+    factory = _read(FACTORY_POWER_CONFIG).getboolean("fan", "battery_floor", fallback=False)
+    try:
+        env = device_env()
+    except Exception:
+        env = {}
+    return device_battery_floor(env, factory)
+
+
+def effective_battery_floor():
+    """What the toggle shows: the user's choice, else the device default."""
+    user = _read(POWER_CONFIG)
+    if user.has_option("fan", "battery_floor"):
+        return user.getboolean("fan", "battery_floor", fallback=False)
+    return default_battery_floor()
+
+
+def save_battery_floor(enabled):
+    if not isinstance(enabled, bool):
+        raise ValueError("invalid battery fan floor state")
+    with POWER_CONFIG_LOCK:
+        parser = _read(POWER_CONFIG)
+        set_or_clear(parser, "fan", "battery_floor", int(enabled), enabled != default_battery_floor())
+        call("write_config", name="power", text=render_config(parser))
+        return enabled
 
 
 def save_charging_pwm(pwm):
