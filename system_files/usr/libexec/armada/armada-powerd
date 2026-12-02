@@ -985,10 +985,21 @@ class ArmadaPower:
         floor = self.fan_config["charging_pwm"]
         return max(target, floor) if floor and external_power_online() else target
 
+    def adopt_late_fan(self):
+        # pwm-fan is a module and can bind after the daemon started.
+        if not self.discover_fan_hwmon():
+            return False
+        self.discover()
+        current = read_text(self.fan_pwm)
+        self.last_pwm = int(current) if current.isdigit() else self.fan_config["min_pwm"]
+        self.apply_sleep_charging_pwm()
+        print(f"armada-powerd: fan control found at {self.fan_hwmon}", file=sys.stderr)
+        return True
+
     def fan_tick(self):
         self.perf_tick()
         try:
-            if not self.fan_pwm:
+            if not self.fan_pwm and not self.adopt_late_fan():
                 sd_notify("WATCHDOG=1")
                 return True
             settings = self.sync_fan_settings()

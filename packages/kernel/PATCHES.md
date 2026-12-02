@@ -808,10 +808,7 @@ no equivalent submission was found, or a permanent URL to the upstream submissio
 - `patches/0532a-hwmon-pwm-fan-keep-the-charging-fan-speed-in-suspend-to-ram.patch`
   source: armada
   upstream: local
-  notes: Applies pwm1_sleep_charging in suspend-to-RAM too. The charger is checked once at suspend entry; the speed is held until resume. Needs the fan rail kept on in suspend (dts/qcs8550-retroidpocket-rp6-suspend-fan.dts.patch).
-- `dts/qcs8550-retroidpocket-rp6-suspend-fan.dts.patch`
-  source: armada
-  notes: Drops regulator-off-in-suspend from vdd_fan_5v0 on the RP6 so 0532a can keep the fan running while charging in suspend-to-RAM.
+  notes: Applies pwm1_sleep_charging in suspend-to-RAM too. The charger is checked once at suspend entry; the speed is held until resume.
 - `patches/0540-arm64-signal-reapply-the-ssbs-policy-on-sigreturn.patch`
   source: armada
   upstream: local
