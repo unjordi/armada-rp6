@@ -234,13 +234,32 @@ assert control.action_get_rgb_charge_indicator_enabled({}) == {"enabled": False,
 assert control.action_set_rgb_charge_indicator_enabled({"enabled": True}) == {"enabled": True, "brightness": 100}
 assert control.action_set_rgb_charge_indicator_brightness({"brightness": 30}) == {"enabled": True, "brightness": 30}
 assert control.action_set_rgb_charge_indicator_enabled({"enabled": False}) == {"enabled": False, "brightness": 30}
-for bad in (0, 101, True, "30", None):
+for bad in (0, 101, True, "30", None, 37.5):
     try:
         control.action_set_rgb_charge_indicator_brightness({"brightness": bad})
-    except ValueError:
-        pass
+    except ValueError as error:
+        assert "whole number from 1 to 100" in str(error), error
     else:
         raise AssertionError(f"charge indicator brightness {bad!r} was accepted")
+# A whole number sent as a float by the slider is stored as that number.
+assert control.action_set_rgb_charge_indicator_brightness({"brightness": 37.0})["brightness"] == 37
+assert control.action_get_rgb_charge_indicator_enabled({})["brightness"] == 37
+assert control.action_set_rgb_charge_indicator_brightness({"brightness": 30})["brightness"] == 30
+
+# Every numeric RGB setting takes a whole float and refuses a fraction.
+for key, flag in (("saturation", "--saturation"), ("maxBrightness", "--max-brightness"),
+                  ("brightness", "--brightness"), ("speed", "--speed"), ("syncScale", "--sync-scale")):
+    request = {"enabled": True, "color": "a1b2c3", "brightness": 40, key: 37.0}
+    command = None
+    control.action_set_rgb(request)
+    command = commands.pop()
+    assert command[command.index(flag) + 1] == "37", (key, command)
+    try:
+        control.action_set_rgb({**request, key: 37.5})
+    except ValueError as error:
+        assert "whole number" in str(error), (key, error)
+    else:
+        raise AssertionError(f"fractional {key} was accepted")
 try:
     control.action_set_rgb_charge_indicator_enabled({"enabled": "yes"})
 except ValueError:

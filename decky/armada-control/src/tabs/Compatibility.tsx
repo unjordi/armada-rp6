@@ -1168,7 +1168,7 @@ function CompatibilitySettings({ config, setConfig, saveTweaksNow, tweaksRef, ga
         value={advancedValues.nice ?? 0}
         min={-20} max={19} step={1}
         disabled={advancedSaving}
-        onChange={(v) => patchAdvanced({ nice: v })}
+        onChange={(v) => patchAdvanced({ nice: Math.round(v) })}
       />
       <SliderEdit
         label={t("compatibility.gamescopeProcessPriority")}
@@ -1176,7 +1176,7 @@ function CompatibilitySettings({ config, setConfig, saveTweaksNow, tweaksRef, ga
         value={advancedValues.gamescopeNice ?? 0}
         min={-20} max={19} step={1}
         disabled={advancedSaving}
-        onChange={(v) => patchAdvanced({ gamescopeNice: v })}
+        onChange={(v) => patchAdvanced({ gamescopeNice: Math.round(v) })}
       />
       <SelectEdit
         label={t("compatibility.gamescopeCpuCores")}

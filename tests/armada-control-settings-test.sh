@@ -107,6 +107,17 @@ assert control.action_get_bottom_screen_brightness({})["active"] is True
 assert control.action_set_bottom_screen_brightness({"brightness": 40}) == {"brightness": 40}
 assert (secondary_backlight / "brightness").read_text() == "102\n"
 assert control.BOTTOM_SCREEN_BRIGHTNESS_PATH.read_text() == "40\n"
+# A slider can report a whole number as a float; a fraction is refused.
+assert control.action_set_bottom_screen_brightness({"brightness": 37.0}) == {"brightness": 37}
+assert control.BOTTOM_SCREEN_BRIGHTNESS_PATH.read_text() == "37\n"
+try:
+    control.action_set_bottom_screen_brightness({"brightness": 37.5})
+except ValueError as error:
+    assert "whole number" in str(error), error
+else:
+    raise AssertionError("fractional bottom-screen brightness was accepted")
+assert control.BOTTOM_SCREEN_BRIGHTNESS_PATH.read_text() == "37\n"
+assert control.action_set_bottom_screen_brightness({"brightness": 40}) == {"brightness": 40}
 
 # Driver and session changes can reset the backlight; the saved preference wins.
 (secondary_backlight / "brightness").write_text("255\n")

@@ -104,6 +104,14 @@ def clamp(value, low, high):
     return max(low, min(high, int(value)))
 
 
+def whole_number(value):
+    """A slider value as int when it is a whole number (3 or 3.0); anything
+    else is returned unchanged for the caller to reject."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def sanitize_perf(settings, env=None):
     # Validated subset of the perf keys, bad values dropped key-by-key.
     clean = {}
@@ -116,11 +124,12 @@ def sanitize_perf(settings, env=None):
             pass
     if isinstance(settings.get("wineTopology"), bool):
         clean["wineTopology"] = settings["wineTopology"]
-    if isinstance(settings.get("nice"), int):
-        clean["nice"] = clamp(settings["nice"], NICE_MIN, NICE_MAX)
-    if isinstance(settings.get("gamescopeNice"), int):
-        clean["gamescopeNice"] = clamp(
-            settings["gamescopeNice"], GAMESCOPE_NICE_MIN, GAMESCOPE_NICE_MAX)
+    nice = whole_number(settings.get("nice"))
+    if isinstance(nice, int) and not isinstance(nice, bool):
+        clean["nice"] = clamp(nice, NICE_MIN, NICE_MAX)
+    gamescope_nice = whole_number(settings.get("gamescopeNice"))
+    if isinstance(gamescope_nice, int) and not isinstance(gamescope_nice, bool):
+        clean["gamescopeNice"] = clamp(gamescope_nice, GAMESCOPE_NICE_MIN, GAMESCOPE_NICE_MAX)
     if "gamescopeCores" in settings:
         try:
             gs_cores = resolve_cores(settings.get("gamescopeCores"), env)

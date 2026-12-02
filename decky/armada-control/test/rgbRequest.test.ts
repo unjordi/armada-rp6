@@ -46,3 +46,17 @@ test("the sync-scale slider shows the factor in effect", () => {
   assert.equal(effectiveSyncScale({ ...base, deviceSyncScale: 100 }), 100);
   assert.equal(effectiveSyncScale({ ...base, deviceSyncScale: 88, syncScale: 60 }), 60);
 });
+
+test("slider fractions reach the service as whole numbers in range", async () => {
+  const { api, calls } = backend();
+  await api.setRgb({ ...base, brightness: 37.5, saturation: 99.6, maxBrightness: 0.2, speed: 249.5, syncScale: 87.6 });
+  await api.setRgbChargeIndicatorBrightness(37.5);
+  await api.setRgbChargeIndicatorBrightness(0);
+  await api.setBottomScreenBrightness(37.4);
+  assert.deepEqual(calls.map((call) => call.args), [
+    [true, true, "00FF00", 100, 0, 38, null, 250, 88],
+    [38],
+    [1],
+    [37],
+  ]);
+});

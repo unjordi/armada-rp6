@@ -5,19 +5,27 @@ export type RgbSetArgs = [
   string | null, number | null, number | null,
 ];
 
-// Positional arguments of the plugin's set_rgb. Sliders hand numbers; the
-// privileged service rejects anything else for speed and sync scale.
+// A slider value as the whole number in [min, max] the privileged service
+// accepts; sliders can report fractions while dragging.
+export function wholeSliderValue(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+const optionalWhole = (value: number | null | undefined, min: number, max: number) =>
+  value == null ? null : wholeSliderValue(value, min, max);
+
+// Positional arguments of the plugin's set_rgb.
 export function rgbSetArgs(config: RgbConfig): RgbSetArgs {
   return [
     config.enabled,
     config.linkBrightness,
     config.color,
-    config.saturation,
-    config.maxBrightness,
-    config.brightness,
+    wholeSliderValue(config.saturation, 0, 100),
+    wholeSliderValue(config.maxBrightness, 0, 100),
+    wholeSliderValue(config.brightness, 0, 100),
     config.effect ?? null,
-    config.speed ?? null,
-    config.syncScale ?? null,
+    optionalWhole(config.speed, 1, 1000),
+    optionalWhole(config.syncScale, 10, 200),
   ];
 }
 
