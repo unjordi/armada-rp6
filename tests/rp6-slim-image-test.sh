@@ -45,6 +45,9 @@ check "A exactly the slim apps removed" \
     "$([ "$(val removed | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')" = "bazaar firefox heroic-games-launcher javascriptcoregtk6.0 krunner-bazaar webkitgtk6.0 " ] && echo 0 || echo 1)"
 check "A no unsatisfied dependency (rpm -Va)" "$([ "$(val unsatisfied)" = 0 ] && echo 0 || echo 1)"
 check "A man pages removed" "$([ "$(val man)" = absent ] && echo 0 || echo 1)"
+check "A /usr/share/doc holds only libreswan" "$([ "$(val doc)" = "libreswan " ] && echo 0 || echo 1)"
+check "A every libreswan doc file kept" "$(v=$(val libreswan_files); [ "${v%/*}" = "${v#*/}" ] && [ "${v%/*}" -gt 0 ] && echo 0 || echo 1)"
+check "A /usr/share/licenses untouched" "$([ "$(val licenses)" -gt 0 ] 2>/dev/null && echo 0 || echo 1)"
 
 out=$(run 'ARMADA_SLIM_PACKAGES="webkitgtk6.0 bazaar" bash /b/rp6-slim-packages.sh 2>&1 | tail -4; echo "rc=${PIPESTATUS[0]}"; rpm -q webkitgtk6.0 bazaar >/dev/null && echo kept=yes')
 printf '%s\n' "$out" | sed 's/^/     /'
@@ -52,5 +55,10 @@ check "B dependent left: package pass fails naming bazaar" \
     "$([ "$(val rc)" != 0 ] && grep -q 'cannot remove webkitgtk6.0' <<<"$out" && grep -q bazaar <<<"$out" && echo 0 || echo 1)"
 check "B nothing removed" "$([ "$(val kept)" = yes ] && echo 0 || echo 1)"
 
+out=$(run 'mkdir -p /usr/share/doc/libreswan/letsencrypt && touch /usr/share/doc/libreswan/letsencrypt/oe-letsencrypt-server.conf
+    ARMADA_SLIM_DOC_KEEP="" bash /b/rp6-slim-docs.sh 2>&1 | tail -n 2; echo "rc=${PIPESTATUS[0]}"')
+printf '%s\n' "$out" | sed 's/^/     /'
+check "C libreswan doc not kept: doc pass fails naming letsencrypt" \
+    "$([ "$(val rc)" != 0 ] && grep -q 'read by /usr/libexec/ipsec/letsencrypt' <<<"$out" && echo 0 || echo 1)"
 
 exit "$fail"
