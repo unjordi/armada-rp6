@@ -54,6 +54,8 @@ device_env=${ARMADA_DEVICE_ENV:-/usr/libexec/armada/device-env}
 # Written by dark-resume-lib (suspend-dispatch) before each dark-resume round.
 pwrkey0_file=${ARMADA_DARK_RESUME_PWRKEY0:-/run/armada/dark-resume.pwrkey0}
 keep_alive_glob=${ARMADA_RGB_KEEPALIVE:-"$sysfs_root/bus/i2c/drivers/htr3212/*/keep_alive"}
+logger_bin=${ARMADA_LOGGER:-logger}
+full_threshold=${ARMADA_BATTERY_FULL_THRESHOLD_PATH:-$sysfs_root/module/qcom_battmgr/parameters/full_threshold_pct}
 
 [[ "${2:-}" == suspend ]] || exit 0
 
@@ -235,9 +237,20 @@ seed_current_charge() {
     done
 }
 
+# One journal line per hook run: battery state, the battmgr full threshold and
+# what the hook did with the trigger.
+log_charge_led() { # $1 = phase, $2 = what was done
+    local status capacity threshold
+    status=$(cat "$sysfs_root/class/power_supply/$psy/status" 2>/dev/null) || status=-
+    capacity=$(cat "$sysfs_root/class/power_supply/$psy/capacity" 2>/dev/null) || capacity=-
+    threshold=$(cat "$full_threshold" 2>/dev/null) || threshold=-
+    "$logger_bin" -t armada-charge-led \
+        "$1 status=$status capacity=$capacity full_threshold=$threshold $2" 2>/dev/null || true
+}
+
 case "${1:-}" in
     pre)
-        indicator_enabled || exit 0
+        indicator_enabled || { log_charge_led pre "indicator=off"; exit 0; }
         # Order matters: take the daemon out of the way FIRST (so it can't
         # reclaim the trigger on its next tick), then keep the controllers
         # alive, arm the kernel trigger, and seed the current frame last so it
@@ -247,6 +260,7 @@ case "${1:-}" in
         set_keep_alive 1
         set_trigger "$trigger"
         seed_current_charge
+        log_charge_led pre "trigger=$trigger"
         ;;
     post)
         # If the indicator is on and this was NOT a user wake (power button), the
@@ -269,6 +283,7 @@ case "${1:-}" in
             set_keep_alive 1
             set_trigger "$trigger"
             seed_current_charge
+            log_charge_led post "trigger=$trigger kept"
             exit 0
         fi
         # Unconditional and idempotent: safe even if `pre` never armed anything.
@@ -276,6 +291,7 @@ case "${1:-}" in
         set_keep_alive 0
         start_daemon
         start_watch
+        log_charge_led post "trigger=none restored"
         ;;
 esac
 exit 0

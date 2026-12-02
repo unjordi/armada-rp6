@@ -97,6 +97,16 @@ if [[ "${ARMADA_SYNC_SUSPEND:-0}" == "1" ]]; then
     fi
 fi
 
+# Capacity at which battmgr reports a charging battery as Full (0908).
+if [[ -n "${ARMADA_BATTERY_FULL_PCT:-}" ]]; then
+    full_threshold=${ARMADA_BATTERY_FULL_THRESHOLD_PATH:-/sys/module/qcom_battmgr/parameters/full_threshold_pct}
+    if [[ -w "$full_threshold" ]]; then
+        if ! echo "$ARMADA_BATTERY_FULL_PCT" >"$full_threshold"; then
+            echo "device-quirks: failed to set $full_threshold" >&2
+        fi
+    fi
+fi
+
 if [[ "${ARMADA_SOC_CLASS:-}" == "SM8550" ]]; then
     # SM8550 UFS needs up to 3 seconds for UIC completion across suspend.
     uic_timeout=/sys/module/ufshcd_core/parameters/uic_cmd_timeout

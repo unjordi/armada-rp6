@@ -322,6 +322,22 @@ env ARMADA_DEVICE_ENV="$DEVICE_ENV" \
 grep -x 'deep' "$WORK/mem_sleep" >/dev/null
 [[ ! -e "$WORK/ignore-sleep" ]]
 
+# Boot-time quirks hand the device's full-charge threshold to battmgr; a device
+# without one leaves the kernel value alone.
+for model in "Retroid Pocket 6" "AYN Odin 2"; do
+    printf '100\n' >"$WORK/full_threshold_pct"
+    env ARMADA_DEVICE_ENV="$DEVICE_ENV" \
+        ARMADA_DEVICE_DIR="$ROOT/system_files/usr/lib/armada/devices" \
+        ARMADA_MODEL="$model" ARMADA_SLEEP_CONFIG="$WORK/sleep.conf" \
+        ARMADA_MEM_SLEEP_PATH="$WORK/mem_sleep" \
+        ARMADA_NM_IGNORE_SLEEP="$WORK/ignore-sleep" \
+        ARMADA_BATTERY_FULL_THRESHOLD_PATH="$WORK/full_threshold_pct" \
+        "$DEVICE_QUIRKS" >/dev/null
+    printf '%s=%s\n' "$model" "$(cat "$WORK/full_threshold_pct")" >>"$WORK/full-thresholds"
+done
+[[ "$(cat "$WORK/full-thresholds")" == "Retroid Pocket 6=97
+AYN Odin 2=100" ]] || { cat "$WORK/full-thresholds"; exit 1; }
+
 printf '[s2idle] deep\n' >"$WORK/mem_sleep"
 printf 'suspend_mode=fake\n' >"$WORK/sleep.conf"
 env ARMADA_DEVICE_ENV="$DEVICE_ENV" \

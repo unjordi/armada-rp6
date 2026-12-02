@@ -1,0 +1,69 @@
+From: unjordi <jordi@ciencias.unam.mx>
+Subject: [PATCH] power: supply: qcom_battmgr: report Full at a capacity threshold
+
+The battery firmware keeps reporting "charging" while it tops off a full
+pack, so the status never becomes Full and the charging-orange-full-green
+LED trigger stays orange. Report POWER_SUPPLY_STATUS_FULL while the
+firmware says charging (a charger is attached) and the capacity is at or
+above full_threshold_pct (module parameter, 50-100, default 100; out of
+range falls back to 100 with a warning). Discharging and not-charging are
+reported as before.
+---
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -538,6 +538,46 @@
+ 	return ret;
+ }
+ 
++/*
++ * The firmware keeps reporting "charging" while topping off a full pack, so
++ * userspace (and the charging-full LED triggers) never see Full. Report Full
++ * while charging at or above this capacity.
++ */
++static unsigned int full_threshold_pct = 100;
++
++static int full_threshold_pct_set(const char *val, const struct kernel_param *kp)
++{
++	unsigned int pct;
++	int ret;
++
++	ret = kstrtouint(val, 10, &pct);
++	if (ret)
++		return ret;
++	if (pct < 50 || pct > 100) {
++		pr_warn("qcom_battmgr: full_threshold_pct %u is outside 50..100, using 100\n", pct);
++		pct = 100;
++	}
++	full_threshold_pct = pct;
++	return 0;
++}
++
++static const struct kernel_param_ops full_threshold_pct_ops = {
++	.set = full_threshold_pct_set,
++	.get = param_get_uint,
++};
++module_param_cb(full_threshold_pct, &full_threshold_pct_ops, &full_threshold_pct, 0644);
++MODULE_PARM_DESC(full_threshold_pct,
++		 "capacity (50-100) at which a charging battery is reported as Full");
++
++static int qcom_battmgr_bat_status(struct qcom_battmgr *battmgr)
++{
++	if (battmgr->status.status == POWER_SUPPLY_STATUS_CHARGING &&
++	    battmgr->status.percent != (unsigned int)-1 &&
++	    battmgr->status.percent >= READ_ONCE(full_threshold_pct))
++		return POWER_SUPPLY_STATUS_FULL;
++	return battmgr->status.status;
++}
++
+ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
+ 					 enum power_supply_property psp,
+ 					 union power_supply_propval *val)
+@@ -559,7 +599,7 @@
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_STATUS:
+-		val->intval = battmgr->status.status;
++		val->intval = qcom_battmgr_bat_status(battmgr);
+ 		break;
+ 	case POWER_SUPPLY_PROP_CHARGE_TYPE:
+ 		val->intval = battmgr->info.charge_type;
