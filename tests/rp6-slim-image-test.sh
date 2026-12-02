@@ -26,7 +26,7 @@ out=$(run '
     bash /b/rp6-slim-packages.sh >/tmp/pkg.log 2>&1; echo "pkg_rc=$?"
     rpm -qa --qf "%{NAME}\n" | sort -u > /tmp/after
     echo "removed=$(comm -23 /tmp/before /tmp/after | tr "\n" " ")"
-    for p in heroic-games-launcher; do rpm -q $p >/dev/null 2>&1 && echo "still=$p"; done
+    for p in heroic-games-launcher firefox; do rpm -q $p >/dev/null 2>&1 && echo "still=$p"; done
     echo "unsatisfied=$(rpm -Va --nofiles --noscripts 2>&1 | grep -ci unsatisfied)"
     echo "man=$( [ -e /usr/share/man ] && echo present || echo absent)"
     echo "doc=$(ls -A /usr/share/doc | tr "\n" " ")"
@@ -40,7 +40,7 @@ val() { sed -n "s/^$1=//p" <<<"$out" | head -1; }
 check "A package pass succeeds" "$([ "$(val pkg_rc)" = 0 ] && echo 0 || echo 1)"
 check "A no slim app left installed" "$(grep -q '^still=' <<<"$out" && echo 1 || echo 0)"
 check "A exactly the slim apps removed" \
-    "$([ "$(val removed | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')" = "heroic-games-launcher " ] && echo 0 || echo 1)"
+    "$([ "$(val removed | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')" = "firefox heroic-games-launcher " ] && echo 0 || echo 1)"
 check "A no unsatisfied dependency (rpm -Va)" "$([ "$(val unsatisfied)" = 0 ] && echo 0 || echo 1)"
 
 out=$(run 'ARMADA_SLIM_PACKAGES="webkitgtk6.0 bazaar" bash /b/rp6-slim-packages.sh 2>&1 | tail -4; echo "rc=${PIPESTATUS[0]}"; rpm -q webkitgtk6.0 bazaar >/dev/null && echo kept=yes')

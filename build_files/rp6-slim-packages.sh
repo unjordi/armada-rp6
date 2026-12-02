@@ -5,7 +5,7 @@
 # ARMADA_SLIM_PACKAGES: removal list, dependents before what they depend on (tests change the order).
 set -euo pipefail
 
-read -r -a packages <<<"${ARMADA_SLIM_PACKAGES:-heroic-games-launcher}"
+read -r -a packages <<<"${ARMADA_SLIM_PACKAGES:-heroic-games-launcher firefox}"
 
 before=$(mktemp); after=$(mktemp)
 trap 'rm -f "$before" "$after"' EXIT
