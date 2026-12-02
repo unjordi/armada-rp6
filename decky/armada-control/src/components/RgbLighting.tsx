@@ -5,8 +5,9 @@ import {
   getRgb, getRgbChargeIndicator, setRgb, setRgbChargeIndicatorBrightness, setRgbChargeIndicatorEnabled,
 } from "../backend";
 import { t } from "../i18n";
-import type { RgbChargeIndicator, RgbConfig } from "../types";
-import { SliderEdit, ToggleRow } from "./widgets";
+import type { RgbChargeIndicator, RgbConfig, RgbEffect } from "../types";
+import { SelectEdit, SliderEdit, ToggleRow } from "./widgets";
+import { displayedEffect, EFFECT_OPTIONS, USES_BASE_COLOR, USES_SATURATION, USES_SPEED } from "../lib/rgbEffects";
 import { useDebouncedApply } from "../hooks/useDebouncedApply";
 import { effectiveSyncScale } from "../lib/rgbRequest";
 
@@ -62,6 +63,8 @@ export function RgbLighting({ config, setConfig }: {
     UPDATE_INTERVAL_MS,
   );
 
+  const effect: RgbEffect = displayedEffect(config.effect);
+
   return <>
     <PanelSection title={t("rgb.title")}>
       <ToggleRow
@@ -75,6 +78,12 @@ export function RgbLighting({ config, setConfig }: {
         })}
       />
       {config.enabled ? <>
+        <SelectEdit
+          label={t("rgb.effect")}
+          value={effect}
+          options={EFFECT_OPTIONS.map((option) => ({ data: option.data, label: t(option.labelKey) }))}
+          onChange={(next: RgbEffect) => update({ ...config, effect: next })}
+        />
         <ToggleRow
           label={t("rgb.smartBrightness")}
           value={config.linkBrightness}
@@ -97,8 +106,18 @@ export function RgbLighting({ config, setConfig }: {
               { ...config, maxBrightness: brightness } :
               { ...config, brightness })}
         />
+        {USES_SPEED.includes(effect) && <SliderEdit
+          label={t("rgb.speed")}
+          value={config.speed ?? 100}
+          min={10}
+          max={400}
+          step={10}
+          renderValue={(value: number) => `${value}%`}
+          onChange={(speed: number) => update({ ...config, speed })}
+        />}
         <SliderEdit
           label={t("common.color")}
+          disabled={!USES_BASE_COLOR.includes(effect)}
           value={colorHue(config.color)}
           min={0}
           max={359}
@@ -110,6 +129,7 @@ export function RgbLighting({ config, setConfig }: {
         <SliderEdit
           bottomSeparator="none"
           label={t("rgb.saturation")}
+          disabled={!USES_SATURATION.includes(effect)}
           value={config.saturation}
           min={0}
           max={100}

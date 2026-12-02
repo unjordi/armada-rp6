@@ -97,6 +97,24 @@ if [[ "${ARMADA_SYNC_SUSPEND:-0}" == "1" ]]; then
     fi
 fi
 
+# Capacity at which battmgr reports a charging battery as Full (0908). The
+# modprobe option covers a module that loads after this unit; the sysfs write
+# covers one that is already loaded.
+if [[ -n "${ARMADA_BATTERY_FULL_PCT:-}" ]]; then
+    full_threshold=${ARMADA_BATTERY_FULL_THRESHOLD_PATH:-/sys/module/qcom_battmgr/parameters/full_threshold_pct}
+    modprobe_dir=${ARMADA_MODPROBE_RUN_DIR:-/run/modprobe.d}
+    if ! { mkdir -p "$modprobe_dir" &&
+        printf 'options qcom_battmgr full_threshold_pct=%s\n' "$ARMADA_BATTERY_FULL_PCT" \
+            >"$modprobe_dir/armada-battmgr.conf"; }; then
+        echo "device-quirks: failed to write $modprobe_dir/armada-battmgr.conf" >&2
+    fi
+    if [[ -e "$full_threshold" ]]; then
+        if ! echo "$ARMADA_BATTERY_FULL_PCT" >"$full_threshold"; then
+            echo "device-quirks: failed to set $full_threshold" >&2
+        fi
+    fi
+fi
+
 if [[ "${ARMADA_SOC_CLASS:-}" == "SM8550" ]]; then
     # SM8550 UFS needs up to 3 seconds for UIC completion across suspend.
     uic_timeout=/sys/module/ufshcd_core/parameters/uic_cmd_timeout

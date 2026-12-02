@@ -534,6 +534,10 @@ no equivalent submission was found, or a permanent URL to the upstream submissio
   source: armada
   upstream: local
   notes: Pauses battmgr firmware notifications across system suspend (on battery and while charging), so status pushes from the ADSP stop waking the device; plug/unplug still wake it.
+- `patches/0908-power-supply-qcom-battmgr-report-full-at-a-capacity-threshold.patch`
+  source: armada
+  upstream: local
+  notes: Reports Full while the firmware says charging and the capacity is at or above the full_threshold_pct module parameter (default 100), so the charging-full LED trigger turns green. device-quirks sets it from ARMADA_BATTERY_FULL_PCT.
 - `patches/0910-firmware-qcom-scm-allow-QSEECOM-on-OpenABL-s-platforms.patch`
   source: https://github.com/OpenHandheldCollective/OpenABL/blob/8f09253f8f93e7d9ff0b5baf3bda87976f0c54ac/Linux/0001-firmware-qcom-scm-allow-QSEECOM-on-OpenABL-s-platforms.patch
   upstream: unknown

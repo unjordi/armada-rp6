@@ -5,6 +5,10 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+# device-quirks writes battmgr's threshold to sysfs and /run/modprobe.d; keep
+# every run inside $WORK.
+export ARMADA_BATTERY_FULL_THRESHOLD_PATH="$WORK/full_threshold_pct"
+export ARMADA_MODPROBE_RUN_DIR="$WORK/modprobe.d"
 
 python3 - "$ROOT" "$WORK" <<'PYEOF'
 import importlib.machinery
@@ -107,6 +111,17 @@ assert control.action_get_bottom_screen_brightness({})["active"] is True
 assert control.action_set_bottom_screen_brightness({"brightness": 40}) == {"brightness": 40}
 assert (secondary_backlight / "brightness").read_text() == "102\n"
 assert control.BOTTOM_SCREEN_BRIGHTNESS_PATH.read_text() == "40\n"
+# A slider can report a whole number as a float; a fraction is refused.
+assert control.action_set_bottom_screen_brightness({"brightness": 37.0}) == {"brightness": 37}
+assert control.BOTTOM_SCREEN_BRIGHTNESS_PATH.read_text() == "37\n"
+try:
+    control.action_set_bottom_screen_brightness({"brightness": 37.5})
+except ValueError as error:
+    assert "whole number" in str(error), error
+else:
+    raise AssertionError("fractional bottom-screen brightness was accepted")
+assert control.BOTTOM_SCREEN_BRIGHTNESS_PATH.read_text() == "37\n"
+assert control.action_set_bottom_screen_brightness({"brightness": 40}) == {"brightness": 40}
 
 # Driver and session changes can reset the backlight; the saved preference wins.
 (secondary_backlight / "brightness").write_text("255\n")
@@ -310,6 +325,38 @@ env ARMADA_DEVICE_ENV="$DEVICE_ENV" \
     "$DEVICE_QUIRKS" >/dev/null
 grep -x 'deep' "$WORK/mem_sleep" >/dev/null
 [[ ! -e "$WORK/ignore-sleep" ]]
+
+# Boot-time quirks hand the device's full-charge threshold to battmgr, both to
+# an already-loaded module (sysfs) and to one that loads later (modprobe
+# option); a device without one leaves both alone.
+run_quirks() {
+    env ARMADA_DEVICE_ENV="$DEVICE_ENV" \
+        ARMADA_DEVICE_DIR="$ROOT/system_files/usr/lib/armada/devices" \
+        ARMADA_MODEL="$1" ARMADA_SLEEP_CONFIG="$WORK/sleep.conf" \
+        ARMADA_MEM_SLEEP_PATH="$WORK/mem_sleep" \
+        ARMADA_NM_IGNORE_SLEEP="$WORK/ignore-sleep" \
+        "$DEVICE_QUIRKS" >/dev/null
+}
+for model in "Retroid Pocket 6" "AYN Odin 2"; do
+    printf '100\n' >"$WORK/full_threshold_pct"
+    rm -rf "$WORK/modprobe.d"
+    run_quirks "$model"
+    printf '%s sysfs=%s modprobe=%s\n' "$model" "$(cat "$WORK/full_threshold_pct")" \
+        "$(cat "$WORK/modprobe.d/armada-battmgr.conf" 2>/dev/null || echo none)" \
+        >>"$WORK/full-thresholds"
+done
+# Module not loaded yet: no sysfs parameter to write, the option still lands.
+rm -f "$WORK/full_threshold_pct"
+rm -rf "$WORK/modprobe.d"
+run_quirks "Retroid Pocket 6"
+printf 'unloaded sysfs=%s modprobe=%s\n' \
+    "$([[ -e "$WORK/full_threshold_pct" ]] && echo created || echo absent)" \
+    "$(cat "$WORK/modprobe.d/armada-battmgr.conf" 2>/dev/null || echo none)" \
+    >>"$WORK/full-thresholds"
+[[ "$(cat "$WORK/full-thresholds")" == "Retroid Pocket 6 sysfs=97 modprobe=options qcom_battmgr full_threshold_pct=97
+AYN Odin 2 sysfs=100 modprobe=none
+unloaded sysfs=absent modprobe=options qcom_battmgr full_threshold_pct=97" ]] ||
+    { cat "$WORK/full-thresholds"; exit 1; }
 
 printf '[s2idle] deep\n' >"$WORK/mem_sleep"
 printf 'suspend_mode=fake\n' >"$WORK/sleep.conf"

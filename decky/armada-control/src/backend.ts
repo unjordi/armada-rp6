@@ -3,7 +3,7 @@ import { configChanges } from "./lib/configPatch";
 import { waitForPendingSaves } from "./lib/configSaveQueue";
 import type { ConfigPatch } from "./lib/configPatch";
 import type { AboutConfig, CalibrationState, CompatAppliedState, ControllerConfig, CurvesState, DeviceConfig, ExperimentalConfig, FanCurve, FullConfig, GyroOrientation, InitialConfig, InstalledGame, PanelAttr, PanelCalibration, PanelRate, PanelStep, PowerProfile, ProfilesConfig, RgbChargeIndicator, RgbConfig, SleepLogsStatus, Tweaks } from "./types";
-import { rgbSetArgs, type RgbSetArgs } from "./lib/rgbRequest";
+import { rgbSetArgs, wholeSliderValue, type RgbSetArgs } from "./lib/rgbRequest";
 
 function shareStartupRead<T>(read: () => Promise<T>): () => Promise<T> {
   let pending: Promise<T> | undefined;
@@ -41,7 +41,8 @@ export const stepPanel = (attr: PanelAttr, direction: "faster" | "slower") =>
 export const setPanel = (attr: PanelAttr, value: number) => call<[PanelAttr, number], boolean>("set_panel", attr, value);
 export const savePanel = (attr: PanelAttr) => call<[PanelAttr], { saved: number | null }>("save_panel", attr);
 export const setBottomScreenEnabled = (enabled: boolean) => call<[boolean], boolean>("set_bottom_screen_enabled", enabled);
-export const setBottomScreenBrightness = (brightness: number) => call<[number], number>("set_bottom_screen_brightness", brightness);
+export const setBottomScreenBrightness = (brightness: number) =>
+  call<[number], number>("set_bottom_screen_brightness", wholeSliderValue(brightness, 0, 100));
 export const getBottomScreenActive = () => call<[], boolean>("get_bottom_screen_active");
 export const setCompanionLocked = (locked: boolean) => call<[boolean], boolean>("set_companion_locked", locked);
 export const setDesktopMode = (value: string) => call<[string], string>("set_desktop_mode", value);
@@ -58,7 +59,7 @@ export const getRgbChargeIndicator = () => call<[], RgbChargeIndicator>("get_rgb
 export const setRgbChargeIndicatorEnabled = (enabled: boolean) =>
   call<[boolean], RgbChargeIndicator>("set_rgb_charge_indicator_enabled", enabled);
 export const setRgbChargeIndicatorBrightness = (brightness: number) =>
-  call<[number], RgbChargeIndicator>("set_rgb_charge_indicator_brightness", brightness);
+  call<[number], RgbChargeIndicator>("set_rgb_charge_indicator_brightness", wholeSliderValue(brightness, 1, 100));
 export const getControllerState = () => call<[], CalibrationState>("get_controller_state");
 export const startCalibrationRecording = () => call<[], CalibrationState>("start_calibration_recording");
 export const saveCalibration = () => call<[], CalibrationState>("save_calibration");

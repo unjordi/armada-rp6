@@ -95,6 +95,12 @@ watch_inactive()   { rm -f "$sc_active_flag/armada-rgb-brightness-watch.service"
 daemon_state() { [[ -f "$sc_active_flag/armada-rgb.service" ]] && echo active || echo inactive; }
 watch_state()  { [[ -f "$sc_active_flag/armada-rgb-brightness-watch.service" ]] && echo active || echo inactive; }
 
+# Journal stand-in: logger appends its arguments to $JOURNAL.
+journal="$tmp/journal"; : >"$journal"
+printf '#!/bin/bash\necho "$*" >>"$JOURNAL"\n' >"$tmp/bin/logger"; chmod +x "$tmp/bin/logger"
+mkdir -p "$tmp/sysfs/module/qcom_battmgr/parameters"
+printf '97\n' >"$tmp/sysfs/module/qcom_battmgr/parameters/full_threshold_pct"
+
 marker="$tmp/daemon-marker"
 wmarker="$tmp/watch-marker"
 
@@ -107,6 +113,7 @@ run_hook() { # $1=pre|post  $2=suspend|hibernate  [$3=rgb_tool override]
         ARMADA_RGB_DAEMON_MARKER="$marker" \
         ARMADA_RGB_WATCH_MARKER="${WMARKER:-$wmarker}" \
         ARMADA_DEVICE_ENV="${DEVICE_ENV:-$tmp/no-device-env}" \
+        ARMADA_LOGGER="$tmp/bin/logger" JOURNAL="$journal" \
         ARMADA_RGB_CHARGE_INDICATOR_CONFIG="$indicator_config" \
         ARMADA_RGB_INDICATOR_LEDS="$LEDS_GLOB" \
         ARMADA_RGB_KEEPALIVE="$KA_GLOB" \
@@ -421,6 +428,25 @@ reset_nodes; set_indicator 0; set_charge Charging 60; service_active
 DEVICE_ENV="$tmp/denv-Retroid-Pocket-6" run_hook pre suspend
 check "D RP6 user turned it off: nothing armed" "$(triggers)" "none"
 set_indicator 1
+
+# J) Every run leaves one armada-charge-led journal line with the battery
+#    state, the battmgr full threshold and what happened to the trigger.
+reset_nodes; : >"$journal"; set_indicator 1; set_charge Charging 60; service_active
+run_hook pre suspend
+check "J pre armed: journal line" "$(cat "$journal")" \
+    "-t armada-charge-led pre status=Charging capacity=60 full_threshold=97 trigger=$TRIGGER"
+reset_nodes; : >"$journal"; set_indicator 0; set_charge Charging 60; service_active
+run_hook pre suspend
+check "J pre opted out: journal line" "$(cat "$journal")" \
+    "-t armada-charge-led pre status=Charging capacity=60 full_threshold=97 indicator=off"
+reset_nodes; : >"$journal"; set_indicator 1; set_charge Full 100; set_self_wake; : >"$marker"; service_inactive
+run_hook post suspend
+check "J post kept: journal line" "$(cat "$journal")" \
+    "-t armada-charge-led post status=Full capacity=100 full_threshold=97 trigger=$TRIGGER kept"
+reset_nodes; : >"$journal"; set_indicator 1; set_charge Discharging 99; set_user_wake; service_inactive
+run_hook post suspend
+check "J post restored: journal line" "$(cat "$journal")" \
+    "-t armada-charge-led post status=Discharging capacity=99 full_threshold=97 trigger=none restored"
 
 # Charge-indicator brightness (Armada Control slider): the seed paints at that
 # percent of max_brightness; no key or a bad value keeps the full 255.

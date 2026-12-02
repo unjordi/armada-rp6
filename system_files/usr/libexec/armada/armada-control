@@ -604,9 +604,9 @@ def action_get_bottom_screen_brightness(request):
 
 
 def action_set_bottom_screen_brightness(request):
-    brightness = request.get("brightness")
+    brightness = armada_perf.whole_number(request.get("brightness"))
     if not isinstance(brightness, int) or isinstance(brightness, bool) or not 0 <= brightness <= 100:
-        raise ValueError("invalid bottom-screen brightness")
+        raise ValueError("bottom-screen brightness must be a whole number from 0 to 100")
 
     applied = apply_bottom_screen_brightness(brightness)
     atomic_write(BOTTOM_SCREEN_BRIGHTNESS_PATH, f"{applied}\n")
@@ -731,9 +731,9 @@ def action_set_rgb(request):
         return run_rgb(["off"])
     link_brightness = request.get("linkBrightness")
     color = request.get("color")
-    saturation = request.get("saturation")
-    brightness = request.get("brightness")
-    max_brightness = request.get("maxBrightness")
+    saturation = armada_perf.whole_number(request.get("saturation"))
+    brightness = armada_perf.whole_number(request.get("brightness"))
+    max_brightness = armada_perf.whole_number(request.get("maxBrightness"))
     if link_brightness is not None and not isinstance(link_brightness, bool):
         raise ValueError("invalid RGB screen-link state")
     if max_brightness is not None:
@@ -743,7 +743,7 @@ def action_set_rgb(request):
             and 0 <= max_brightness <= 100
         )
         if not valid_max_brightness:
-            raise ValueError("invalid RGB maximum brightness")
+            raise ValueError("RGB maximum brightness must be a whole number from 0 to 100")
     valid_color = (
         isinstance(color, str)
         and len(color) == 6
@@ -758,14 +758,14 @@ def action_set_rgb(request):
             and 0 <= saturation <= 100
         )
         if not valid_saturation:
-            raise ValueError("invalid RGB saturation")
+            raise ValueError("RGB saturation must be a whole number from 0 to 100")
     valid_brightness = (
         isinstance(brightness, int)
         and not isinstance(brightness, bool)
         and 0 <= brightness <= 100
     )
     if not valid_brightness:
-        raise ValueError("invalid RGB brightness")
+        raise ValueError("RGB brightness must be a whole number from 0 to 100")
 
     command = [
         "set",
@@ -787,7 +787,7 @@ def action_set_rgb(request):
             raise ValueError("invalid RGB effect")
         command += ["--effect", effect]
 
-    speed = request.get("speed")
+    speed = armada_perf.whole_number(request.get("speed"))
     if speed is not None:
         valid_speed = (
             isinstance(speed, int)
@@ -795,10 +795,10 @@ def action_set_rgb(request):
             and RGB_SPEED_MIN <= speed <= RGB_SPEED_MAX
         )
         if not valid_speed:
-            raise ValueError("invalid RGB speed")
+            raise ValueError(f"RGB speed must be a whole number from {RGB_SPEED_MIN} to {RGB_SPEED_MAX}")
         command += ["--speed", str(speed)]
 
-    sync_scale = request.get("syncScale")
+    sync_scale = armada_perf.whole_number(request.get("syncScale"))
     if sync_scale is not None:
         valid_scale = sync_scale == "default" or (
             isinstance(sync_scale, int)
@@ -806,7 +806,7 @@ def action_set_rgb(request):
             and RGB_SYNC_SCALE_MIN <= sync_scale <= RGB_SYNC_SCALE_MAX
         )
         if not valid_scale:
-            raise ValueError("invalid RGB sync scale")
+            raise ValueError(f"RGB sync scale must be a whole number from {RGB_SYNC_SCALE_MIN} to {RGB_SYNC_SCALE_MAX}")
         command += ["--sync-scale", str(sync_scale)]
     return with_device_sync_scale(run_rgb(command))
 
@@ -855,10 +855,10 @@ def action_set_rgb_charge_indicator_enabled(request):
 
 
 def action_set_rgb_charge_indicator_brightness(request):
-    brightness = request.get("brightness")
+    brightness = armada_perf.whole_number(request.get("brightness"))
     valid = isinstance(brightness, int) and not isinstance(brightness, bool) and 1 <= brightness <= 100
     if not valid:
-        raise ValueError("invalid charge indicator brightness")
+        raise ValueError("charge indicator brightness must be a whole number from 1 to 100")
     return write_rgb_charge_indicator({**read_rgb_charge_indicator(), "brightness": brightness})
 
 

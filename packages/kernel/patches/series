@@ -192,6 +192,7 @@ v9_20260801_sachin_garg_media_iris_cache_work_mode_in_iris_set_stage.patch
 0905-power-supply-qcom-battmgr-dont-hold-wakeup-source-on-routine-notifications.patch
 0906-power-supply-qcom-battmgr-wake-on-charger-attach-detach.patch
 0907-power-supply-qcom-battmgr-pause-notifications-during-system-suspend.patch
+0908-power-supply-qcom-battmgr-report-full-at-a-capacity-threshold.patch
 0540-arm64-signal-reapply-the-ssbs-policy-on-sigreturn.patch
 
 # ============== SM8650 (AYANEO Pocket S2, KONKR Pocket FIT) ==============

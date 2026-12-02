@@ -143,6 +143,16 @@ export interface CalibrationProgress {
   ready: boolean;
 }
 
+// Effects armada-rgb paints; brightness sync is `linkBrightness`, not an effect.
+export type RgbEffect =
+  | "static"
+  | "breathing"
+  | "color_cycle"
+  | "rainbow"
+  | "load"
+  | "battery"
+  | "screen_sync";
+
 export interface RgbConfig {
   version: number;
   enabled: boolean;
@@ -151,7 +161,7 @@ export interface RgbConfig {
   brightness: number;
   color: string;
   saturation: number;
-  effect?: string;
+  effect?: RgbEffect;
   speed?: number;
   /** LED-vs-screen factor in percent; absent uses the device profile's. */
   syncScale?: number | null;
