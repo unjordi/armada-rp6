@@ -2,7 +2,8 @@
 # The RP6 slim pass (build_files/rp6-slim-firmware.sh) on a fixture root:
 #   A. complete image: removes the listed firmware, keeps what the RP6 loads and anything unlisted, exits 0;
 #   B. an RP6 device-tree firmware under a removed directory: the build fails naming the file;
-#   C. a firmware asked for only by a driver built into the kernel is kept by the guard.
+#   C. a firmware asked for only by a driver built into the kernel is kept by the guard;
+#   E. a firmware declared only by a built-in driver that binds no RP6 node is not required.
 # The fixture is a minimal RP6: device tree (compatible + firmware-name), modules.alias/dep, one module whose
 # bytes carry a runtime-built firmware name, modules.builtin.modinfo and a kernel image with strings.
 set -uo pipefail
@@ -108,5 +109,24 @@ rm -f "$work/d/usr/lib/firmware/qca/hmtbtfw20.tlv.xz"
 ARMADA_SLIM_ROOT="$work/d" ARMADA_SLIM_REQUIRED="$work/d.req" bash "$slim" >"$work/d.out" 2>&1; rc=$?
 check "D firmware removed before the slim pass: build fails naming it" \
     "$([ "$rc" != 0 ] && grep -q 'needs: qca/hmtbtfw20.tlv' "$work/d.out" && echo 0 || echo 1)"
+
+# E. a kernel-image string declared only by a built-in driver that binds no RP6 node (xhci_tegra) is not
+#    required, so removing it earlier (as 70-cleanup.sh does with nvidia-gpu-firmware) does not fail the
+#    build; a name an RP6 built-in also declares stays required.
+make_root "$work/e" ""
+m="$work/e/usr/lib/modules/7.2.6-test"; efw="$work/e/usr/lib/firmware"
+printf 'xhci_tegra.alias=of:N*T*Cnvidia,tegra124-xusbC*\0xhci_tegra.firmware=nvidia/tegra124/xusb.bin\0xhci_tegra.firmware=qcom/gmu_gen70200.bin\0msm.firmware=qcom/gmu_gen70200.bin\0' \
+    >> "$m/modules.builtin.modinfo"
+printf '\0nvidia/tegra124/xusb.bin\0' >> "$m/vmlinuz"
+mkdir -p "$efw/nvidia/tegra124"; echo x > "$efw/nvidia/tegra124/xusb.bin.xz"
+python3 "$repo/build_files/rp6-firmware-requerido.py" --root "$work/e" > "$work/e.req" 2>&1
+check "E foreign built-in firmware not required (nvidia/tegra124/xusb.bin)" \
+    "$(grep -q 'nvidia/tegra124' "$work/e.req" && echo 1 || echo 0)"
+check "E firmware an RP6 built-in also declares stays required (qcom/gmu_gen70200.bin)" \
+    "$(grep -qx 'qcom/gmu_gen70200.bin' "$work/e.req" && echo 0 || echo 1)"
+rm -rf "$efw/nvidia"
+ARMADA_SLIM_ROOT="$work/e" ARMADA_SLIM_REQUIRED="$work/e.req" bash "$slim" >"$work/e.out" 2>&1; rc=$?
+check "E foreign built-in firmware removed earlier: slim pass succeeds" "$([ "$rc" = 0 ] && echo 0 || echo 1)"
+[ "$rc" = 0 ] || sed 's/^/     /' "$work/e.out"
 
 exit "$fail"

@@ -10,7 +10,8 @@ file is required when it matches:
     "qca/hmtbtfw%02x.tlv", and never declare it); printf conversions become wildcards.
 Drivers built into the kernel (the Adreno GPU's msm, for one) are matched through the aliases in
 modules.builtin.modinfo; their strings cannot be told apart inside the kernel image, so when any built-in
-driver binds the RP6 every firmware-like string of the kernel image counts.
+driver binds the RP6 every firmware-like string of the kernel image counts, except a name declared
+(MODULE_FIRMWARE) only by built-in drivers that bind no RP6 node.
 Matching broadly only keeps extra files, which is the safe direction for a pruning guard.
 
 Usage: rp6-firmware-requerido.py [--root /] [--dtb qcom/qcs8550-retroidpocket-rp6.dtb]
@@ -105,18 +106,22 @@ def modules_for(compatibles, moddir):
     return mods
 
 
-def builtin_aliases(moddir):
-    """{builtin module: [alias patterns]} from modules.builtin.modinfo (absent on kernels without builtins)."""
+def builtin_modinfo(moddir, key):
+    """{builtin module: [values of <key>]} from modules.builtin.modinfo (absent on kernels without builtins)."""
     path = os.path.join(moddir, "modules.builtin.modinfo")
     out = {}
     if not os.path.isfile(path):
         return out
     with open(path, "rb") as f:
         for rec in f.read().split(b"\0"):
-            mod, sep, alias = rec.decode(errors="replace").partition(".alias=")
+            mod, sep, value = rec.decode(errors="replace").partition(f".{key}=")
             if sep:
-                out.setdefault(mod, []).append(alias)
+                out.setdefault(mod, []).append(value)
     return out
+
+
+def builtin_aliases(moddir):
+    return builtin_modinfo(moddir, "alias")
 
 
 def builtins_for(compatibles, aliases):
@@ -224,8 +229,13 @@ def main():
         if not kstrings:
             sys.exit(f"[rp6-firmware] built-in drivers bind the RP6 ({', '.join(sorted(builtin_mods))}) "
                      f"but no firmware name was readable in {moddir}/vmlinuz; refusing to guess")
+        declared = builtin_modinfo(moddir, "firmware")
+        rp6_declared = {fw for mod in builtin_mods for fw in declared.get(mod, [])}
+        foreign_declared = {fw for mod, fws in declared.items() if mod not in builtin_mods for fw in fws}
         for s in kstrings:
             p = PRINTF.sub("*", s.decode(errors="replace"))
+            if p in foreign_declared and p not in rp6_declared:
+                continue  # MODULE_FIRMWARE of a built-in driver that binds no RP6 node (e.g. xhci_tegra)
             if not other_soc(p):
                 patterns.setdefault(p, "built-in kernel driver")
 
