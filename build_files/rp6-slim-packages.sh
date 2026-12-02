@@ -5,7 +5,8 @@
 # ARMADA_SLIM_PACKAGES: removal list, dependents before what they depend on (tests change the order).
 set -euo pipefail
 
-read -r -a packages <<<"${ARMADA_SLIM_PACKAGES:-heroic-games-launcher firefox}"
+# krunner-bazaar searches Bazaar's catalogue; WebKitGTK 6.0 and its JavaScriptCore are only used by Bazaar.
+read -r -a packages <<<"${ARMADA_SLIM_PACKAGES:-heroic-games-launcher firefox krunner-bazaar bazaar webkitgtk6.0 javascriptcoregtk6.0}"
 
 before=$(mktemp); after=$(mktemp)
 trap 'rm -f "$before" "$after"' EXIT
