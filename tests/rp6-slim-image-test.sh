@@ -24,6 +24,7 @@ out=$(run '
     du -sb /usr | cut -f1 > /tmp/size0
     find /usr/share/doc/libreswan -type f | wc -l > /tmp/lsw0
     bash /b/rp6-slim-packages.sh >/tmp/pkg.log 2>&1; echo "pkg_rc=$?"
+    bash /b/rp6-slim-docs.sh >/tmp/doc.log 2>&1; echo "doc_rc=$?"
     rpm -qa --qf "%{NAME}\n" | sort -u > /tmp/after
     echo "removed=$(comm -23 /tmp/before /tmp/after | tr "\n" " ")"
     for p in heroic-games-launcher firefox krunner-bazaar bazaar webkitgtk6.0 javascriptcoregtk6.0; do rpm -q $p >/dev/null 2>&1 && echo "still=$p"; done
@@ -38,10 +39,12 @@ out=$(run '
 printf '%s\n' "$out" | sed 's/^/     /'
 val() { sed -n "s/^$1=//p" <<<"$out" | head -1; }
 check "A package pass succeeds" "$([ "$(val pkg_rc)" = 0 ] && echo 0 || echo 1)"
+check "A doc pass succeeds" "$([ "$(val doc_rc)" = 0 ] && echo 0 || echo 1)"
 check "A no slim app left installed" "$(grep -q '^still=' <<<"$out" && echo 1 || echo 0)"
 check "A exactly the slim apps removed" \
     "$([ "$(val removed | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ')" = "bazaar firefox heroic-games-launcher javascriptcoregtk6.0 krunner-bazaar webkitgtk6.0 " ] && echo 0 || echo 1)"
 check "A no unsatisfied dependency (rpm -Va)" "$([ "$(val unsatisfied)" = 0 ] && echo 0 || echo 1)"
+check "A man pages removed" "$([ "$(val man)" = absent ] && echo 0 || echo 1)"
 
 out=$(run 'ARMADA_SLIM_PACKAGES="webkitgtk6.0 bazaar" bash /b/rp6-slim-packages.sh 2>&1 | tail -4; echo "rc=${PIPESTATUS[0]}"; rpm -q webkitgtk6.0 bazaar >/dev/null && echo kept=yes')
 printf '%s\n' "$out" | sed 's/^/     /'
