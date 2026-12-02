@@ -344,6 +344,34 @@ class FanProfilesTest(unittest.TestCase):
         return {key: (shlex.split(value) or [""])[0]
                 for key, _, value in (line.partition("=") for line in output.splitlines())}
 
+    def sleep_charging_after_late_fan(self, env, initial="0"):
+        # The daemon starts with no fan hwmon; pwm-fan binds later. Returns
+        # pwm1_sleep_charging before and after the next fan ticks.
+        root = Path(self.work.name) / "hwmon-late"
+        root.mkdir()
+        daemon = self.daemon(env)
+        daemon.fan_pwm = None
+        with patch.object(armada_fan, "HWMON_ROOT", root):
+            daemon.fan_tick()
+            hwmon = root / "hwmon3"
+            hwmon.mkdir()
+            (hwmon / "name").write_text("pwmfan\n")
+            (hwmon / "pwm1").write_text("0\n")
+            (hwmon / "pwm1_sleep_charging").write_text(f"{initial}\n")
+            before = (hwmon / "pwm1_sleep_charging").read_text().strip()
+            daemon.fan_tick()
+            daemon.fan_tick()
+        return before, (hwmon / "pwm1_sleep_charging").read_text().strip(), daemon.fan_hwmon == hwmon
+
+    def test_fan_bound_after_start_gets_the_sleep_charging_speed(self):
+        before, after, adopted = self.sleep_charging_after_late_fan(self.device_env("Retroid Pocket 6"))
+        self.assertEqual((before, after, adopted), ("0", "51", True))
+
+    def test_fan_bound_after_start_without_a_device_speed_keeps_the_fan_off_asleep(self):
+        # A stale value is replaced by the configured 0 (fan off while asleep).
+        before, after, adopted = self.sleep_charging_after_late_fan(self.device_env("AYN Odin 2"), initial="77")
+        self.assertEqual((before, after, adopted), ("77", "0", True))
+
     def user_charging_pwm_set(self):
         user = configparser.ConfigParser()
         user.read_string(self.user.read_text() if self.user.exists() else "")
