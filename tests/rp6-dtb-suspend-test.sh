@@ -41,11 +41,12 @@ dtb() { # <name> -> path of the compiled blob
 }
 
 rp6=$(dtb qcs8550-retroidpocket-rp6)
+odin2=$(dtb qcs8550-ayn-odin2)
 
-python3 - "$rp6" <<'PY'
+python3 - "$rp6" "$odin2" <<'PY'
 import subprocess, sys
 
-rp6 = sys.argv[1]
+rp6, odin2 = sys.argv[1:3]
 fail = 0
 
 def fdt(opts, blob, *where):
@@ -64,6 +65,13 @@ def check(desc, ok):
     global fail
     print(("ok   - " if ok else "FAIL - ") + desc)
     fail |= not ok
+
+# Fan rail: in suspend-to-RAM the regulator core cuts a rail whose
+# regulator-state-mem says off; the RP6 must keep it, the rest of the fleet not.
+check("RP6 vdd_fan_5v0 has no regulator-state-mem (rail stays on in deep)",
+      "regulator-state-mem" not in subnodes(rp6, node(rp6, "vdd_fan_5v0")))
+check("Odin 2 vdd_fan_5v0 keeps regulator-state-mem (fleet unchanged)",
+      "regulator-state-mem" in subnodes(odin2, node(odin2, "vdd_fan_5v0")))
 
 # Stick LEDs: without always-on the LED core blanks both HTR3212 controllers
 # on suspend entry and the charge indicator goes dark.

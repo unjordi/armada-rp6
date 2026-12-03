@@ -1,0 +1,24 @@
+From: unjordi <jordi@ciencias.unam.mx>
+Subject: [PATCH] arm64: dts: qcom: rp6: keep the fan rail on in suspend-to-RAM
+
+Drop regulator-off-in-suspend from vdd_fan_5v0 so the fan can keep
+pwm1_sleep_charging while charging in suspend-to-RAM (0532a).
+---
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -372,6 +372,15 @@
+         };
+ };
+ 
++/*
++ * Keep the fan rail on in suspend-to-RAM so pwm-fan can hold
++ * pwm1_sleep_charging while charging; pwm-fan still releases the supply
++ * when the fan is off, so the rail powers down on battery.
++ */
++&vdd_fan_5v0 {
++	/delete-node/ regulator-state-mem;
++};
++
+ &pmk8550_pwm {
+ 	status = "okay";
+ };
