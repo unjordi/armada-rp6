@@ -7,9 +7,9 @@ with no airflow. Apply the same speed when the target state is
 suspend-to-RAM. No CPU runs there, so the charger is checked once at
 suspend entry and the speed is held until resume; a charger detach must
 wake the system (battmgr does on these boards) for the next suspend to
-stop the fan. The fan supply stays powered because the driver keeps its
-regulator enabled in this path, and the PWM provider must keep its output
-while the AP is off (true for the PMIC LPG). The default
+stop the fan. The fan supply must stay powered in suspend (drop
+regulator-off-in-suspend on that rail in DT) and the PWM provider must
+keep its output while the AP is off (true for the PMIC LPG). The default
 of 0 keeps the fan off in every sleep state.
 ---
 --- a/Documentation/hwmon/pwm-fan.rst
